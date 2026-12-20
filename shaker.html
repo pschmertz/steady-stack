@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Shake Kit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<style>
+/* Same world as Steady Stack: birch and walnut on dark green felt. Layout: picker, instrument, controls. */
+:root{
+  --felt:#11302d; --felt-2:#19433f; --line:#2c5c56;
+  --ink:#f4ecd9; --muted:#a3bdb6;
+  --birch:#ebd3a0; --birch-edge:#c6a264; --walnut:#8b6b47;
+  --go:#8fe3b3; --warn:#ff7d5c; --steel:#d5dde0;
+  --font:"Archivo",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{
+  background:var(--felt);color:var(--ink);font:400 15px/1.35 var(--font);
+  display:flex;flex-direction:column;overflow:hidden;overscroll-behavior:none;touch-action:manipulation;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+button{font:inherit;color:inherit;border:0;background:none}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--go);outline-offset:2px}
+[hidden]{display:none!important}
+
+header{display:flex;align-items:center;gap:12px;padding:14px 18px 10px}
+h1{font:800 13px/1 var(--font);font-stretch:118%;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);flex:1}
+header a{color:var(--muted);font-size:13px;text-underline-offset:3px}
+
+.pick{display:flex;gap:6px;margin:0 18px;padding:4px;border-radius:12px;background:var(--felt-2)}
+.pick button{flex:1;height:40px;border-radius:9px;font-weight:700;color:var(--muted)}
+.pick button[aria-pressed="true"]{background:var(--birch);color:#2a1d08;box-shadow:inset 0 -3px 0 var(--birch-edge)}
+
+#stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:10px 18px}
+#inst{width:min(74vw,300px,100%);max-height:100%;aspect-ratio:1;border-radius:50%;display:flex;align-items:center;justify-content:center}
+#inst svg{width:100%;height:100%;overflow:visible}
+#inst.hit svg{animation:hit .16s ease-out}
+@keyframes hit{0%{transform:scale(1.06) rotate(var(--kick,2deg))}100%{transform:none}}
+.jing{transform-box:fill-box;transform-origin:center}
+#inst.hit .jing{animation:jig .22s ease-out}
+@keyframes jig{0%{transform:translate(3px,-3px)}40%{transform:translate(-2px,2px)}100%{transform:none}}
+
+.panel{background:var(--felt-2);border-top:1px solid var(--line);display:flex;flex-direction:column;gap:12px;padding:14px 18px calc(14px + env(safe-area-inset-bottom))}
+#msg{font:800 20px/1.15 var(--font);font-stretch:108%;text-wrap:balance}
+#sub{font-size:14px;color:var(--muted);min-height:38px}
+.row{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted)}
+.row b{color:var(--ink);font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;min-width:74px;text-align:right}
+.track{flex:1;height:8px;border-radius:4px;background:var(--felt);overflow:hidden}
+#lvl{display:block;height:100%;width:0;background:var(--go);border-radius:4px}
+.row label{min-width:64px}
+input[type=range]{flex:1;accent-color:var(--birch);height:28px}
+#btn{height:48px;border-radius:10px;background:var(--birch);color:#2a1d08;font-weight:800;font-size:16px;box-shadow:inset 0 -3px 0 var(--birch-edge)}
+#btn:active{transform:translateY(1px)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Shake Kit</h1>
+  <a href="./">Steady Stack</a>
+</header>
+<div class="pick" role="group" aria-label="Instrument">
+  <button id="pickTamb" type="button" aria-pressed="true">Tambourine</button>
+  <button id="pickMar" type="button" aria-pressed="false">Maracas</button>
+</div>
+
+<main id="stage">
+  <button id="inst" type="button" aria-label="Play a hit">
+    <svg id="svgTamb" viewBox="-150 -150 300 300" aria-hidden="true">
+      <circle r="112" fill="#f4ecd9" fill-opacity=".12"/>
+      <circle r="112" fill="none" stroke="#ebd3a0" stroke-width="26"/>
+      <circle r="125" fill="none" stroke="#c6a264" stroke-width="3"/>
+      <g id="jingles"></g>
+    </svg>
+    <svg id="svgMar" viewBox="-150 -150 300 300" aria-hidden="true" hidden>
+      <g transform="rotate(-24) translate(-52,6)">
+        <rect x="-9" y="20" width="18" height="118" rx="9" fill="#8b6b47"/>
+        <ellipse cy="-38" rx="50" ry="64" fill="#ff7d5c"/>
+        <path d="M-48 -22 Q0 -4 48 -22" fill="none" stroke="#ebd3a0" stroke-width="9"/>
+        <circle class="jing" cx="-14" cy="-62" r="5" fill="#f4ecd9" fill-opacity=".7"/>
+        <circle class="jing" cx="12" cy="-48" r="4" fill="#f4ecd9" fill-opacity=".7"/>
+      </g>
+      <g transform="rotate(22) translate(56,14)">
+        <rect x="-9" y="20" width="18" height="118" rx="9" fill="#8b6b47"/>
+        <ellipse cy="-38" rx="50" ry="64" fill="#ebd3a0"/>
+        <path d="M-48 -22 Q0 -4 48 -22" fill="none" stroke="#ff7d5c" stroke-width="9"/>
+        <circle class="jing" cx="10" cy="-66" r="5" fill="#8b6b47" fill-opacity=".6"/>
+        <circle class="jing" cx="-12" cy="-46" r="4" fill="#8b6b47" fill-opacity=".6"/>
+      </g>
+    </svg>
+  </button>
+</main>
+
+<section class="panel">
+  <div>
+    <p id="msg">Your phone is the instrument.</p>
+    <p id="sub">Turn on sound and motion, then shake. Turn the volume up.</p>
+  </div>
+  <div class="row"><span>Shake</span><div class="track"><i id="lvl"></i></div><b id="peak">0.0 m/s²</b></div>
+  <div class="row"><label for="sens">Sensitivity</label><input id="sens" type="range" min="1" max="10" value="7"><b id="hits">0 hits</b></div>
+  <button id="btn" type="button">Turn on sound and motion</button>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+let kind = 'tamb', hits = 0;
+
+/* ---------- Tambourine jingles (drawn once) ---------- */
+(() => {
+  let h = '';
+  for (let i = 0; i < 6; i++) {
+    const a = (i * 60 + 30) * Math.PI / 180, x = Math.cos(a) * 112, y = Math.sin(a) * 112;
+    h += '<g class="jing"><circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="15" fill="#11302d"/>' +
+         '<circle cx="' + (x - 3).toFixed(1) + '" cy="' + y.toFixed(1) + '" r="11" fill="#d5dde0"/>' +
+         '<circle cx="' + (x + 3).toFixed(1) + '" cy="' + y.toFixed(1) + '" r="11" fill="#d5dde0" stroke="#8d9a9e" stroke-width="1.5"/></g>';
+  }
+  $('jingles').innerHTML = h;
+})();
+
+/* ---------- Sound: everything is synthesized, no samples ---------- */
+let ctx = null, master = null, noiseBuf = null, back = false;
+function initAudio() {
+  if (!ctx) {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}   // play even with the silent switch on
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    wire(ctx);
+  }
+  return ctx.resume();
+}
+function wire(c) {
+  const comp = c.createDynamicsCompressor();
+  comp.threshold.value = -6; comp.ratio.value = 4; comp.attack.value = 0.002; comp.release.value = 0.08;
+  master = c.createGain(); master.gain.value = 0.9;
+  master.connect(comp); comp.connect(c.destination);
+  noiseBuf = c.createBuffer(1, c.sampleRate, c.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+}
+// One shaped burst of filtered noise.
+function burst(t, type, freq, q, dur, gain) {
+  const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  src.buffer = noiseBuf; src.loop = true;
+  f.type = type; f.frequency.value = freq; f.Q.value = q;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(gain, t + 0.003);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(f); f.connect(g); g.connect(master);
+  src.start(t, Math.random() * 0.9); src.stop(t + dur + 0.02);
+}
+function tone(t, type, f0, f1, dur, gain) {
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t);
+  if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
+}
+// Beads hitting the shell: a short, dry rasp. The back stroke sits a little lower.
+function maraca(v) {
+  const t = ctx.currentTime; back = !back;
+  burst(t, 'bandpass', (back ? 5200 : 6800) + Math.random() * 900, 0.8, 0.055 + v * 0.05, v * 4);
+  burst(t, 'highpass', 9500, 0.7, 0.03, v * 0.9);
+}
+// Five pairs of jingles landing a few milliseconds apart, each ringing on.
+function tambourine(v) {
+  const t = ctx.currentTime;
+  [0, 0.011, 0.026, 0.044, 0.068].forEach((d, i) =>
+    burst(t + d + Math.random() * 0.006, 'bandpass', 6500 + Math.random() * 4500, 7, 0.16 + Math.random() * 0.2, v * 3.6 * Math.pow(0.78, i)));
+  [5270, 7430, 9310].forEach(f => tone(t, 'square', f * (1 + (Math.random() - 0.5) * 0.03), f, 0.22, v * 0.035));
+  burst(t, 'highpass', 8000, 0.7, 0.045, v * 0.3);
+}
+// Palm on the drum head.
+function headTap(v) {
+  const t = ctx.currentTime;
+  tone(t, 'sine', 240, 110, 0.16, v * 2.4);
+  burst(t, 'lowpass', 900, 0.7, 0.04, v * 1.2);
+}
+
+function fire(v, kick) {
+  hits++; $('hits').textContent = hits + (hits === 1 ? ' hit' : ' hits');
+  if (ctx && ctx.state === 'running') (kind === 'tamb' ? tambourine : maraca)(v);
+  const el = $('inst');
+  el.style.setProperty('--kick', (kick < 0 ? -1 : 1) * (1 + v * 3) + 'deg');
+  el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit');
+}
+
+/* ---------- Shake detection ---------- */
+// A hit fires at each peak of acceleration; a reversal of direction counts as a new stroke.
+let armed = true, above = 0, prev = 0, lastFire = 0, fv = [0, 0, 0], level = 0, peak = 0, grav = null, got = false;
+const hi = () => 12 - +$('sens').value;      // m/s² needed to trigger: 11 (least sensitive) to 2
+function onMotion(ev) {
+  let v; const a = ev.acceleration, g = ev.accelerationIncludingGravity;
+  if (a && a.x != null) v = [a.x, a.y, a.z];
+  else if (g && g.x != null) {
+    grav = grav ? [grav[0] * 0.9 + g.x * 0.1, grav[1] * 0.9 + g.y * 0.1, grav[2] * 0.9 + g.z * 0.1] : [g.x, g.y, g.z];
+    v = [g.x - grav[0], g.y - grav[1], g.z - grav[2]];
+  } else return;
+  got = true;
+  step(v, performance.now());
+}
+function step(v, t) {
+  const m = Math.hypot(v[0], v[1], v[2]), H = hi();
+  level = Math.max(level * 0.88, m); peak = Math.max(peak * 0.995, m);
+  if (!armed && t - lastFire > 70 && (m < H * 0.55 || (m > H && v[0] * fv[0] + v[1] * fv[1] + v[2] * fv[2] < 0))) { armed = true; above = 0; }
+  if (armed) {
+    if (m > H) {
+      if (m < prev || ++above >= 2) {
+        const top = Math.max(m, prev);
+        fire(Math.max(0.25, Math.min(1, 0.25 + (top - H) / 28)), v[0]);
+        armed = false; lastFire = t; fv = v;
+      }
+    } else above = 0;
+  }
+  prev = m;
+}
+setInterval(() => {
+  $('lvl').style.width = Math.min(100, level / 30 * 100) + '%';
+  $('peak').textContent = peak.toFixed(1) + ' m/s²';
+  if (!got) level *= 0.8;
+}, 60);
+
+/* ---------- Controls ---------- */
+function pick(k) {
+  kind = k;
+  $('pickTamb').setAttribute('aria-pressed', k === 'tamb'); $('pickMar').setAttribute('aria-pressed', k === 'mar');
+  $('svgTamb').toggleAttribute('hidden', k !== 'tamb'); $('svgMar').toggleAttribute('hidden', k !== 'mar');
+  if (ctx) say();
+}
+function say(msg, sub) {
+  $('msg').textContent = msg || (kind === 'tamb' ? 'Shake it. Tap the head for a hit.' : 'Shake it. Flick the wrist for a sharp hit.');
+  $('sub').textContent = sub || (got ? 'Harder shakes play louder.' : 'Tap the instrument to hear it.');
+}
+$('pickTamb').addEventListener('click', () => pick('tamb'));
+$('pickMar').addEventListener('click', () => pick('mar'));
+$('inst').addEventListener('pointerdown', async () => {
+  try { await initAudio(); } catch (e) {}
+  if (ctx && ctx.state === 'running' && kind === 'tamb') headTap(0.8);
+  fire(0.8, 1);
+});
+$('btn').addEventListener('click', async () => {
+  let why = '';
+  try { await initAudio(); } catch (e) { why = 'Sound could not start in this browser. '; }
+  try {
+    if (typeof DeviceMotionEvent === 'undefined') throw 0;
+    if (typeof DeviceMotionEvent.requestPermission === 'function' && await DeviceMotionEvent.requestPermission() !== 'granted') throw 1;
+    addEventListener('devicemotion', onMotion);
+    $('btn').hidden = true; say();
+    setTimeout(() => { if (!got) say('', 'No motion data arrived. Open this page in Safari on an iPhone, or tap the instrument to play.'); else say(); }, 1500);
+  } catch (e) {
+    $('btn').hidden = e !== 1;
+    say(e === 1 ? 'Motion access was declined.' : '', why + (e === 1 ? 'Reload the page and tap Allow. You can still tap the instrument to play.' : 'No motion sensors here. Tap the instrument to play.'));
+  }
+});
+</script>
+</body>
+</html>
