@@ -145,6 +145,8 @@ const carryMs = level => Math.min(3 + 0.25 * level, 7) * 1000;
 const G = { phase: 'intro', x: [0, 0], demo: false, got: false, best: 0 };
 const TH = { acc: 0.03, rot: 0.5 };         // "lying still" thresholds, set by calibration
 const zero = { tx: 0, ty: 0 };              // table attitude, set by calibration
+const bias = { a: [0, 0, 0], r: [0, 0, 0] };  // sensor offsets at rest, set by calibration
+const mag3 = (v, b) => Math.hypot(v[0] - b[0], v[1] - b[1], v[2] - b[2]);
 const S = { tx: 0, ty: 0, accE: 0, rotE: 0, restSince: 0, moveSince: 0, levelSince: 0 };
 let C = null, cal = null, lastLive = 0;
 try { G.best = +localStorage.getItem('steadyStackBest') || 0; } catch (e) {}
@@ -154,7 +156,7 @@ function setPhase(p, msg, sub) {
   G.phase = p;
   const d = G.demo, t = {
     intro:    ['Your phone is the block.', 'Carry it level, set it down softly, build the tallest tower.', 'Turn on motion sensors', 'Play with touch instead'],
-    calib:    ['Lay the phone flat on a table.', 'Tap Calibrate, then keep your hands off for 2 seconds.', 'Calibrate', ''],
+    calib:    ['Lay the phone flat on a table.', 'Tap Calibrate, then keep your hands off for 3 seconds.', 'Calibrate', ''],
     sampling: ['Calibrating…', 'Hands off.', '', ''],
     lift:     [d ? 'Press and hold the pad.' : 'Pick up the phone.', d ? 'Holding the pad is holding the phone.' : 'The next block is in your hand.', '', ''],
     arm:      ['Hold it level.', d ? 'Drag until the bubble sits inside the ring.' : 'Keep the bubble inside the ring.', '', ''],
@@ -199,12 +201,13 @@ function collapse(st) {
 }
 
 /* ---------- One sensor sample -> game step ---------- */
-// s = { rawTx, rawTy (deg from flat), acc (m/s², gravity removed), rot (deg/s), t (ms) }
+// s = { rawTx, rawTy (deg from flat), av [x,y,z] (m/s², gravity removed), rv [x,y,z] (deg/s), t (ms) }
 function sample(s) {
   if (G.phase === 'sampling') return calibrate(s);
+  s.acc = mag3(s.av, bias.a); s.rot = mag3(s.rv, bias.r);
   const tx = s.rawTx - zero.tx, ty = s.rawTy - zero.ty, mag = Math.hypot(tx, ty);
   S.tx += (tx - S.tx) * 0.3; S.ty += (ty - S.ty) * 0.3;
-  S.accE += (s.acc - S.accE) * 0.2; S.rotE += (s.rot - S.rotE) * 0.2;
+  S.accE += (s.acc - S.accE) * 0.12; S.rotE += (s.rot - S.rotE) * 0.12;
   const still = S.accE < TH.acc && S.rotE < TH.rot;
   if (still) { S.moveSince = 0; if (!S.restSince) S.restSince = s.t; }
   else { S.restSince = 0; if (!S.moveSince) S.moveSince = s.t; }
@@ -249,16 +252,22 @@ function sample(s) {
 }
 function calibrate(s) {
   const el = s.t - cal.t0;
-  $('prog').style.width = Math.min(100, el / 23) + '%';
-  if (el > 800) { cal.n++; cal.sx += s.rawTx; cal.sy += s.rawTy; cal.sa += s.acc * s.acc; cal.sr += s.rot * s.rot; }
-  if (el <= 2300 || !cal.n) return;
-  const a = Math.sqrt(cal.sa / cal.n), r = Math.sqrt(cal.sr / cal.n), mx = cal.sx / cal.n, my = cal.sy / cal.n;
-  if (a > 0.06 || r > 1 || Math.hypot(mx, my) > 20)
-    return setPhase('calib', 'That was not still.', 'Put the phone flat on a table, screen up, and calibrate again.');
-  zero.tx = mx; zero.ty = my;
-  TH.acc = Math.max(0.03, a * 3); TH.rot = Math.max(0.4, r * 3);
-  S.restSince = S.moveSince = 0;
-  setPhase('lift');
+  $('prog').style.width = Math.min(100, el / 28) + '%';
+  if (el > 800) {
+    cal.n++; cal.sx += s.rawTx; cal.sy += s.rawTy;
+    for (let i = 0; i < 3; i++) { cal.a[i] += s.av[i]; cal.a2[i] += s.av[i] * s.av[i]; cal.r[i] += s.rv[i]; cal.r2[i] += s.rv[i] * s.rv[i]; }
+  }
+  if (el <= 2800 || !cal.n) return;
+  const n = cal.n, mean = v => v.map(x => x / n);
+  const noise = (v, v2) => Math.sqrt(v.reduce((t, x, i) => t + Math.max(0, v2[i] / n - (x / n) * (x / n)), 0));
+  const a = noise(cal.a, cal.a2), r = noise(cal.r, cal.r2), mx = cal.sx / n, my = cal.sy / n;
+  const read = 'Measured shake ' + a.toFixed(3) + ' m/s², spin ' + r.toFixed(2) + ' °/s, tilt ' + Math.hypot(mx, my).toFixed(1) + '°.';
+  if (a > 0.4 || r > 6 || Math.hypot(mx, my) > 25)
+    return setPhase('calib', 'That was not still.', 'Lay it flat, screen up, and calibrate again. ' + read);
+  zero.tx = mx; zero.ty = my; bias.a = mean(cal.a); bias.r = mean(cal.r);
+  TH.acc = Math.max(0.03, a * 2); TH.rot = Math.max(0.4, r * 2);
+  S.restSince = S.moveSince = 0; S.accE = S.rotE = 0;
+  setPhase('lift', '', 'Calibrated. ' + read);
 }
 function finish() {
   const level = G.x.length - STARTERS, n = Math.max(1, C.n);
@@ -293,15 +302,16 @@ function onMotion(ev) {
   if (!g || g.x == null) return;
   G.got = true;
   const f = IOS ? -1 : 1, gx = g.x * f, gy = g.y * f, gz = g.z * f;   // iOS reports the opposite sign
-  let acc;
+  let av;
   const a = ev.acceleration;
-  if (a && a.x != null) acc = Math.hypot(a.x, a.y, a.z);
+  if (a && a.x != null) av = [a.x, a.y, a.z];
   else {
     grav = grav ? [grav[0] * 0.9 + gx * 0.1, grav[1] * 0.9 + gy * 0.1, grav[2] * 0.9 + gz * 0.1] : [gx, gy, gz];
-    acc = Math.hypot(gx - grav[0], gy - grav[1], gz - grav[2]);
+    av = [gx - grav[0], gy - grav[1], gz - grav[2]];
   }
-  const r = ev.rotationRate, rot = r && r.alpha != null ? Math.hypot(r.alpha, r.beta, r.gamma) : 0;
-  sample({ rawTx: Math.atan2(gx, gz) * DEG, rawTy: Math.atan2(gy, gz) * DEG, acc, rot, t: performance.now() });
+  const r = ev.rotationRate, rv = r && r.alpha != null ? [r.alpha, r.beta, r.gamma] : [0, 0, 0];
+  const up = Math.abs(gz);
+  sample({ rawTx: Math.atan2(gx, up) * DEG, rawTy: Math.atan2(gy, up) * DEG, av, rv, t: performance.now() });
 }
 async function enable() {
   try {
@@ -337,8 +347,8 @@ function demoOn() {
   const up = () => { if (down) { down = false; drop = 1 + sp * 20; } };
   pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up);
   setInterval(() => {
-    const s = down ? { rawTx: px * PAD_DEG, rawTy: -py * PAD_DEG, acc: 0.06 + sp * 3, rot: 2 + sp * 40 }
-                   : { rawTx: 0, rawTy: 0, acc: drop, rot: 0 };
+    const s = down ? { rawTx: px * PAD_DEG, rawTy: -py * PAD_DEG, av: [0.06 + sp * 3, 0, 0], rv: [2 + sp * 40, 0, 0] }
+                   : { rawTx: 0, rawTy: 0, av: [drop, 0, 0], rv: [0, 0, 0] };
     drop = 0; sp *= 0.85; s.t = performance.now(); sample(s);
   }, 16);
 }
@@ -346,7 +356,7 @@ function demoOn() {
 /* ---------- Buttons ---------- */
 $('btn').addEventListener('click', () => {
   if (G.phase === 'intro') enable();
-  else if (G.phase === 'calib') { cal = { t0: performance.now(), n: 0, sx: 0, sy: 0, sa: 0, sr: 0 }; setPhase('sampling'); }
+  else if (G.phase === 'calib') { cal = { t0: performance.now(), n: 0, sx: 0, sy: 0, a: [0, 0, 0], a2: [0, 0, 0], r: [0, 0, 0], r2: [0, 0, 0] }; setPhase('sampling'); }
   else if (G.phase === 'over') restart();
 });
 $('alt').addEventListener('click', () => {
