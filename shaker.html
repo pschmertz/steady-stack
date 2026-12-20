@@ -123,15 +123,21 @@ let kind = 'tamb', hits = 0;
   $('jingles').innerHTML = h;
 })();
 
-/* ---------- Sound: everything is synthesized, no samples ---------- */
-let ctx = null, master = null, noiseBuf = null, back = false;
+/* ---------- Sound ----------
+   Main voice: a collision model in shaker-worklet.js, driven continuously by how hard the phone is moving.
+   The burst-based voices below are the fallback if the browser cannot load it. */
+let ctx = null, master = null, noiseBuf = null, back = false, voice = null, energy = null, loading = null;
 function initAudio() {
   if (!ctx) {
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}   // play even with the silent switch on
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     wire(ctx);
+    loading = (ctx.audioWorklet ? ctx.audioWorklet.addModule('shaker-worklet.js') : Promise.reject()).then(() => {
+      voice = new AudioWorkletNode(ctx, 'shaker', { numberOfInputs: 0, outputChannelCount: [1], processorOptions: { kind } });
+      voice.connect(master); energy = voice.parameters.get('energy'); voice.port.postMessage(kind);
+    }).catch(() => { voice = energy = null; });
   }
-  return ctx.resume();
+  return Promise.all([ctx.resume(), loading]);
 }
 function wire(c) {
   const comp = c.createDynamicsCompressor();
@@ -181,9 +187,17 @@ function headTap(v) {
   burst(t, 'lowpass', 900, 0.7, 0.04, v * 1.2);
 }
 
+// Shake strength (0 to 1) into the collision model. A tap is a short, strong push.
+function drive(e, tap) {
+  if (!energy || ctx.state !== 'running') return;
+  const t = ctx.currentTime;
+  if (tap) { energy.cancelScheduledValues(t); energy.setValueAtTime(e, t); energy.setTargetAtTime(0, t + 0.03, 0.01); }
+  else energy.setTargetAtTime(e, t, 0.004);
+}
+
 function fire(v, kick) {
   hits++; $('hits').textContent = hits + (hits === 1 ? ' hit' : ' hits');
-  if (ctx && ctx.state === 'running') (kind === 'tamb' ? tambourine : maraca)(v);
+  if (ctx && ctx.state === 'running' && !voice) (kind === 'tamb' ? tambourine : maraca)(v);
   const el = $('inst');
   el.style.setProperty('--kick', (kick < 0 ? -1 : 1) * (1 + v * 3) + 'deg');
   el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit');
@@ -206,6 +220,7 @@ function onMotion(ev) {
 function step(v, t) {
   const m = Math.hypot(v[0], v[1], v[2]), H = hi();
   level = Math.max(level * 0.88, m); peak = Math.max(peak * 0.995, m);
+  drive(Math.pow(Math.max(0, Math.min(1, (m - H * 0.6) / 26)), 1.5));
   if (!armed && t - lastFire > 70 && (m < H * 0.55 || (m > H && v[0] * fv[0] + v[1] * fv[1] + v[2] * fv[2] < 0))) { armed = true; above = 0; }
   if (armed) {
     if (m > H) {
@@ -229,6 +244,7 @@ function pick(k) {
   kind = k;
   $('pickTamb').setAttribute('aria-pressed', k === 'tamb'); $('pickMar').setAttribute('aria-pressed', k === 'mar');
   $('svgTamb').toggleAttribute('hidden', k !== 'tamb'); $('svgMar').toggleAttribute('hidden', k !== 'mar');
+  if (voice) voice.port.postMessage(k);
   if (ctx) say();
 }
 function say(msg, sub) {
@@ -240,6 +256,7 @@ $('pickMar').addEventListener('click', () => pick('mar'));
 $('inst').addEventListener('pointerdown', async () => {
   try { await initAudio(); } catch (e) {}
   if (ctx && ctx.state === 'running' && kind === 'tamb') headTap(0.8);
+  drive(0.9, true);
   fire(0.8, 1);
 });
 $('btn').addEventListener('click', async () => {
