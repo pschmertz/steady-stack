@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
 <style>
-/* Same world as Steady Stack: birch and walnut on dark green felt. Layout: picker, instrument, controls. */
+/* Same world as Steady Stack: birch and walnut on dark green felt. Layout: motion tabs, instrument chips, play pad, controls. */
 :root{
   --felt:#11302d; --felt-2:#19433f; --line:#2c5c56;
   --ink:#f4ecd9; --muted:#a3bdb6;
@@ -34,28 +34,35 @@ header{display:flex;align-items:center;gap:12px;padding:14px 18px 10px}
 h1{font:800 13px/1 var(--font);font-stretch:118%;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);flex:1}
 header a{color:var(--muted);font-size:13px;text-underline-offset:3px}
 
-.pick{display:flex;gap:6px;margin:0 18px;padding:4px;border-radius:12px;background:var(--felt-2)}
-.pick button{flex:1;height:40px;border-radius:9px;font-weight:700;color:var(--muted)}
-.pick button[aria-pressed="true"]{background:var(--birch);color:#2a1d08;box-shadow:inset 0 -3px 0 var(--birch-edge)}
+.fams{display:flex;gap:4px;margin:0 18px;padding:4px;border-radius:12px;background:var(--felt-2)}
+.fams button{flex:1;height:38px;border-radius:9px;font-weight:700;color:var(--muted)}
+.fams button[aria-pressed="true"]{background:var(--birch);color:#2a1d08;box-shadow:inset 0 -3px 0 var(--birch-edge)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:10px 18px 2px;max-height:30vh;overflow-y:auto;touch-action:pan-y}
+.chips button{height:34px;padding:0 12px;border-radius:17px;border:1px solid var(--line);font-size:13.5px;color:var(--ink);white-space:nowrap}
+.chips button[aria-pressed="true"]{background:var(--ink);color:var(--felt);border-color:var(--ink);font-weight:700}
 
-#stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:10px 18px}
-#inst{width:min(74vw,300px,100%);max-height:100%;aspect-ratio:1;border-radius:50%;display:flex;align-items:center;justify-content:center}
-#inst svg{width:100%;height:100%;overflow:visible}
-#inst.hit svg{animation:hit .16s ease-out}
+#stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:12px 18px}
+#pad{
+  height:min(100%,62vw,280px);aspect-ratio:1;border-radius:50%;position:relative;touch-action:none;
+  background:var(--felt-2);border:9px solid var(--birch);
+  box-shadow:0 0 0 1px var(--birch-edge),0 0 0 calc(var(--e,0) * 22px) rgba(143,227,179,.22);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:14px;text-align:center;
+}
+#pad.hit{animation:hit .16s ease-out}
 @keyframes hit{0%{transform:scale(1.06) rotate(var(--kick,2deg))}100%{transform:none}}
-.jing{transform-box:fill-box;transform-origin:center}
-#inst.hit .jing{animation:jig .22s ease-out}
-@keyframes jig{0%{transform:translate(3px,-3px)}40%{transform:translate(-2px,2px)}100%{transform:none}}
+#pad small{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+#pad strong{font:800 22px/1.1 var(--font);font-stretch:108%;text-wrap:balance}
+#dot{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--go);opacity:.85;pointer-events:none}
 
-.panel{background:var(--felt-2);border-top:1px solid var(--line);display:flex;flex-direction:column;gap:12px;padding:14px 18px calc(14px + env(safe-area-inset-bottom))}
-#msg{font:800 20px/1.15 var(--font);font-stretch:108%;text-wrap:balance}
+.panel{background:var(--felt-2);border-top:1px solid var(--line);display:flex;flex-direction:column;gap:10px;padding:14px 18px calc(14px + env(safe-area-inset-bottom))}
+#msg{font:800 19px/1.15 var(--font);font-stretch:108%;text-wrap:balance}
 #sub{font-size:14px;color:var(--muted);min-height:38px}
 .row{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted)}
-.row b{color:var(--ink);font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;min-width:74px;text-align:right}
+.row b{color:var(--ink);font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;min-width:78px;text-align:right}
 .track{flex:1;height:8px;border-radius:4px;background:var(--felt);overflow:hidden}
 #lvl{display:block;height:100%;width:0;background:var(--go);border-radius:4px}
-.row label{min-width:64px}
-input[type=range]{flex:1;accent-color:var(--birch);height:28px}
+.row label,.row span{min-width:64px}
+input[type=range]{flex:1;accent-color:var(--birch);height:26px}
 #btn{height:48px;border-radius:10px;background:var(--birch);color:#2a1d08;font-weight:800;font-size:16px;box-shadow:inset 0 -3px 0 var(--birch-edge)}
 #btn:active{transform:translateY(1px)}
 </style>
@@ -65,214 +72,418 @@ input[type=range]{flex:1;accent-color:var(--birch);height:28px}
   <h1>Shake Kit</h1>
   <a href="./">Steady Stack</a>
 </header>
-<div class="pick" role="group" aria-label="Instrument">
-  <button id="pickTamb" type="button" aria-pressed="true">Tambourine</button>
-  <button id="pickMar" type="button" aria-pressed="false">Maracas</button>
-</div>
+<div class="fams" id="fams" role="group" aria-label="Kind of motion"></div>
+<div class="chips" id="chips" role="group" aria-label="Instrument"></div>
 
 <main id="stage">
-  <button id="inst" type="button" aria-label="Play a hit">
-    <svg id="svgTamb" viewBox="-150 -150 300 300" aria-hidden="true">
-      <circle r="112" fill="#f4ecd9" fill-opacity=".12"/>
-      <circle r="112" fill="none" stroke="#ebd3a0" stroke-width="26"/>
-      <circle r="125" fill="none" stroke="#c6a264" stroke-width="3"/>
-      <g id="jingles"></g>
-    </svg>
-    <svg id="svgMar" viewBox="-150 -150 300 300" aria-hidden="true" hidden>
-      <g transform="rotate(-24) translate(-52,6)">
-        <rect x="-9" y="20" width="18" height="118" rx="9" fill="#8b6b47"/>
-        <ellipse cy="-38" rx="50" ry="64" fill="#ff7d5c"/>
-        <path d="M-48 -22 Q0 -4 48 -22" fill="none" stroke="#ebd3a0" stroke-width="9"/>
-        <circle class="jing" cx="-14" cy="-62" r="5" fill="#f4ecd9" fill-opacity=".7"/>
-        <circle class="jing" cx="12" cy="-48" r="4" fill="#f4ecd9" fill-opacity=".7"/>
-      </g>
-      <g transform="rotate(22) translate(56,14)">
-        <rect x="-9" y="20" width="18" height="118" rx="9" fill="#8b6b47"/>
-        <ellipse cy="-38" rx="50" ry="64" fill="#ebd3a0"/>
-        <path d="M-48 -22 Q0 -4 48 -22" fill="none" stroke="#ff7d5c" stroke-width="9"/>
-        <circle class="jing" cx="10" cy="-66" r="5" fill="#8b6b47" fill-opacity=".6"/>
-        <circle class="jing" cx="-12" cy="-46" r="4" fill="#8b6b47" fill-opacity=".6"/>
-      </g>
-    </svg>
+  <button id="pad" type="button" aria-label="Play">
+    <small id="famName">Shake</small><strong id="instName">Tambourine</strong>
+    <span id="dot"></span>
   </button>
 </main>
 
 <section class="panel">
   <div>
-    <p id="msg">Your phone is the instrument.</p>
-    <p id="sub">Turn on sound and motion, then shake. Turn the volume up.</p>
+    <p id="msg">Shake it.</p>
+    <p id="sub">Harder shakes play louder. Tap the pad for a single hit.</p>
   </div>
-  <div class="row"><span>Shake</span><div class="track"><i id="lvl"></i></div><b id="peak">0.0 m/s²</b></div>
+  <div class="row"><span>Motion</span><div class="track"><i id="lvl"></i></div><b id="peak">0.0 m/s²</b></div>
   <div class="row"><label for="sens">Sensitivity</label><input id="sens" type="range" min="1" max="10" value="7"><b id="hits">0 hits</b></div>
   <button id="btn" type="button">Turn on sound and motion</button>
 </section>
 
 <script>
 const $ = id => document.getElementById(id);
-let kind = 'tamb', hits = 0;
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-/* ---------- Tambourine jingles (drawn once) ---------- */
-(() => {
-  let h = '';
-  for (let i = 0; i < 6; i++) {
-    const a = (i * 60 + 30) * Math.PI / 180, x = Math.cos(a) * 112, y = Math.sin(a) * 112;
-    h += '<g class="jing"><circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="15" fill="#11302d"/>' +
-         '<circle cx="' + (x - 3).toFixed(1) + '" cy="' + y.toFixed(1) + '" r="11" fill="#d5dde0"/>' +
-         '<circle cx="' + (x + 3).toFixed(1) + '" cy="' + y.toFixed(1) + '" r="11" fill="#d5dde0" stroke="#8d9a9e" stroke-width="1.5"/></g>';
-  }
-  $('jingles').innerHTML = h;
-})();
+/* ================= Instruments =================
+   [id, name, family, behavior, title, how to play]
+   Behaviors: model = bead/jingle collision model (shaker-worklet.js); strike = one synthesized hit per flick;
+   the rest are named continuous voices defined further down. */
+const SHAKE = ['Shake it.', 'Harder shakes play louder. Tap the pad for a single hit.'];
+const FLICK = ['Flick it like a drumstick.', 'Each sharp flick is one hit, and harder flicks are louder. Tap the pad to hear it.'];
+const LIST = [
+  ['tamb', 'Tambourine', 'shake', 'model', 'Shake it.', 'Harder shakes play louder. Tap the pad for a hit on the head.'],
+  ['mar', 'Maracas', 'shake', 'model', ...SHAKE],
+  ['sleigh', 'Sleigh bells', 'shake', 'model', ...SHAKE],
+  ['cabasa', 'Cabasa', 'shake', 'model', ...SHAKE],
+  ['shekere', 'Shekere', 'shake', 'model', ...SHAKE],
+  ['egg', 'Egg shaker', 'shake', 'model', ...SHAKE],
+  ['bamboo', 'Bamboo chimes', 'shake', 'model', 'Shake it once.', 'The tubes keep knocking for about a second after each shake.'],
+  ['rattle', 'Baby rattle', 'shake', 'model', ...SHAKE],
+  ['spray', 'Spray can', 'shake', 'model', ...SHAKE],
+  ['dice', 'Dice cup', 'shake', 'model', ...SHAKE],
+  ['coins', 'Coin jar', 'shake', 'model', ...SHAKE],
+  ['match', 'Matchbox', 'shake', 'model', ...SHAKE],
+  ['pills', 'Pill bottle', 'shake', 'model', ...SHAKE],
+  ['ice', 'Cocktail shaker', 'shake', 'model', ...SHAKE],
+  ['snare', 'Snare', 'strike', 'strike', ...FLICK],
+  ['tom', 'Tom', 'strike', 'strike', ...FLICK],
+  ['cymbal', 'Cymbal', 'strike', 'strike', ...FLICK],
+  ['cowbell', 'Cowbell', 'strike', 'strike', ...FLICK],
+  ['wood', 'Woodblock', 'strike', 'strike', ...FLICK],
+  ['claves', 'Claves', 'strike', 'strike', ...FLICK],
+  ['tri', 'Triangle', 'strike', 'strike', ...FLICK],
+  ['gong', 'Gong', 'strike', 'strike', ...FLICK],
+  ['whip', 'Whip crack', 'strike', 'strike', 'Crack it.', 'Snap the phone forward and stop hard. The crack lands just after the flick.'],
+  ['vibra', 'Vibraslap', 'strike', 'strike', ...FLICK],
+  ['rain', 'Rain stick', 'tilt', 'rain', 'Tip it on end.', 'Stand the phone upright and the pebbles pour for about 3 seconds. Flip it over to pour again.'],
+  ['ocean', 'Ocean drum', 'tilt', 'ocean', 'Tilt it slowly.', 'Hold the phone flat and roll it from side to side. The beads sweep across like surf.'],
+  ['whistle', 'Slide whistle', 'tilt', 'whistle', 'Hold the pad and tilt.', 'Raise the top of the phone to slide the pitch up. Lower it to slide down.'],
+  ['theremin', 'Theremin', 'tilt', 'theremin', 'Hold the pad and tilt.', 'Raise the top of the phone for higher notes. Let go to stop.'],
+  ['chimes', 'Wind chimes', 'tilt', 'chimes', 'Sway it gently.', 'A light sway rings a few tubes. More movement rings more.'],
+  ['swish', 'Sword swish', 'swing', 'swish', 'Swing it.', 'Faster swings sound higher and louder.'],
+  ['hum', 'Energy sword', 'swing', 'hum', 'Swing it.', 'It hums while idle, rises as you swing, and clashes on a sharp stop.'],
+  ['whirly', 'Whirly tube', 'swing', 'whirly', 'Spin it in a circle.', 'Faster spinning jumps to higher notes.'],
+  ['ratchet', 'Ratchet', 'swing', 'ratchet', 'Twist your wrist.', 'One click for every 14° the phone turns.'],
+  ['bull', 'Bullroarer', 'swing', 'bull', 'Swing it round.', 'A low roar that rises with speed.']
+].map(([id, name, fam, beh, title, how]) => ({ id, name, fam, beh, title, how }));
+const FAMS = [['shake', 'Shake'], ['strike', 'Strike'], ['tilt', 'Tilt'], ['swing', 'Swing']];
 
-/* ---------- Sound ----------
-   Main voice: a collision model in shaker-worklet.js, driven continuously by how hard the phone is moving.
-   The burst-based voices below are the fallback if the browser cannot load it. */
-let ctx = null, master = null, noiseBuf = null, back = false, voice = null, energy = null, loading = null;
+/* ================= Sound plumbing ================= */
+let ctx = null, master = null, noiseBuf = null, voice = null, energy = null, loading = null;
+let cur = LIST[0], live = null, held = false, hits = 0;
+const S = { pos: 0.5, px: 0, py: 0, ang: 0 };          // per-instrument motion state
 function initAudio() {
   if (!ctx) {
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}   // play even with the silent switch on
     ctx = new (window.AudioContext || window.webkitAudioContext)();
-    wire(ctx);
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -6; comp.ratio.value = 4; comp.attack.value = 0.002; comp.release.value = 0.08;
+    master = ctx.createGain(); master.gain.value = 0.9;
+    master.connect(comp); comp.connect(ctx.destination);
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     loading = (ctx.audioWorklet ? ctx.audioWorklet.addModule('shaker-worklet.js') : Promise.reject()).then(() => {
-      voice = new AudioWorkletNode(ctx, 'shaker', { numberOfInputs: 0, outputChannelCount: [1], processorOptions: { kind } });
-      voice.connect(master); energy = voice.parameters.get('energy'); voice.port.postMessage(kind);
+      voice = new AudioWorkletNode(ctx, 'shaker', { numberOfInputs: 0, outputChannelCount: [1], processorOptions: { kind: cur.id } });
+      link(voice, A(1.7), master); energy = voice.parameters.get('energy');
     }).catch(() => { voice = energy = null; });
   }
-  return Promise.all([ctx.resume(), loading]);
+  return Promise.all([ctx.resume(), loading]).then(() => { if (!ready) { ready = true; activate(); } });
 }
-function wire(c) {
-  const comp = c.createDynamicsCompressor();
-  comp.threshold.value = -6; comp.ratio.value = 4; comp.attack.value = 0.002; comp.release.value = 0.08;
-  master = c.createGain(); master.gain.value = 0.9;
-  master.connect(comp); comp.connect(c.destination);
-  noiseBuf = c.createBuffer(1, c.sampleRate, c.sampleRate);
-  const d = noiseBuf.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-}
+let ready = false;
+const on = () => ctx && ctx.state === 'running';
+const F = (type, f, q) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
+const A = v => { const g = ctx.createGain(); g.gain.value = v; return g; };
+const link = (...n) => { for (let i = 0; i < n.length - 1; i++) n[i].connect(n[i + 1]); return n[n.length - 1]; };
+const to = (param, v, tc) => param.setTargetAtTime(v, ctx.currentTime, tc || 0.03);
+
 // One shaped burst of filtered noise.
 function burst(t, type, freq, q, dur, gain) {
-  const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  const src = ctx.createBufferSource(), g = A(0);
   src.buffer = noiseBuf; src.loop = true;
-  f.type = type; f.frequency.value = freq; f.Q.value = q;
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(gain, t + 0.003);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t + 0.003);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  src.connect(f); f.connect(g); g.connect(master);
+  link(src, F(type, freq, q), g, master);
   src.start(t, Math.random() * 0.9); src.stop(t + dur + 0.02);
 }
-function tone(t, type, f0, f1, dur, gain) {
-  const o = ctx.createOscillator(), g = ctx.createGain();
+// A pitched note that glides from f0 to f1 and dies away.
+function tone(t, type, f0, f1, dur, gain, attack) {
+  const o = ctx.createOscillator(), g = A(0);
   o.type = type; o.frequency.setValueAtTime(f0, t);
   if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t + (attack || 0.003));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  link(o, g, master); o.start(t); o.stop(t + dur + 0.02);
+}
+// A cluster of clashing square waves through filters: the classic recipe for struck metal.
+function metal(t, freqs, band, high, dur, gain) {
+  const bp = F('bandpass', band, 0.8), g = A(0);
   g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
+  link(bp, F('highpass', high, 0.7), g, master);
+  freqs.forEach(f => { const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = f; o.connect(bp); o.start(t); o.stop(t + dur + 0.05); });
 }
-// Beads hitting the shell: a short, dry rasp. The back stroke sits a little lower.
-function maraca(v) {
-  const t = ctx.currentTime; back = !back;
-  burst(t, 'bandpass', (back ? 5200 : 6800) + Math.random() * 900, 0.8, 0.055 + v * 0.05, v * 4);
-  burst(t, 'highpass', 9500, 0.7, 0.03, v * 0.9);
-}
-// Five pairs of jingles landing a few milliseconds apart, each ringing on.
-function tambourine(v) {
-  const t = ctx.currentTime;
-  [0, 0.011, 0.026, 0.044, 0.068].forEach((d, i) =>
-    burst(t + d + Math.random() * 0.006, 'bandpass', 6500 + Math.random() * 4500, 7, 0.16 + Math.random() * 0.2, v * 3.6 * Math.pow(0.78, i)));
-  [5270, 7430, 9310].forEach(f => tone(t, 'square', f * (1 + (Math.random() - 0.5) * 0.03), f, 0.22, v * 0.035));
-  burst(t, 'highpass', 8000, 0.7, 0.045, v * 0.3);
-}
-// Palm on the drum head.
-function headTap(v) {
-  const t = ctx.currentTime;
-  tone(t, 'sine', 240, 110, 0.16, v * 2.4);
-  burst(t, 'lowpass', 900, 0.7, 0.04, v * 1.2);
-}
-
 // Shake strength (0 to 1) into the collision model. A tap is a short, strong push.
 function drive(e, tap) {
-  if (!energy || ctx.state !== 'running') return;
+  if (!energy || !on()) return;
   const t = ctx.currentTime;
   if (tap) { energy.cancelScheduledValues(t); energy.setValueAtTime(e, t); energy.setTargetAtTime(0, t + 0.03, 0.01); }
   else energy.setTargetAtTime(e, t, 0.004);
 }
 
-function fire(v, kick) {
-  hits++; $('hits').textContent = hits + (hits === 1 ? ' hit' : ' hits');
-  if (ctx && ctx.state === 'running' && !voice) (kind === 'tamb' ? tambourine : maraca)(v);
-  const el = $('inst');
-  el.style.setProperty('--kick', (kick < 0 ? -1 : 1) * (1 + v * 3) + 'deg');
-  el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit');
+/* ================= Struck instruments ================= */
+const HIT = {
+  snare(v, t) { tone(t, 'sine', 190, 150, 0.1, v * 1.2); burst(t, 'highpass', 1800, 0.7, 0.17, v * 1.2); burst(t, 'bandpass', 4500, 1, 0.08, v * 0.8); },
+  tom(v, t) { tone(t, 'sine', 165, 90, 0.32, v * 1.6); burst(t, 'lowpass', 1200, 0.7, 0.02, v * 0.6); },
+  cymbal(v, t) { metal(t, [842, 1248, 1515, 2143, 2214, 3280], 9000, 6500, 1.3, v * 0.5); burst(t, 'highpass', 7500, 0.7, 0.9, v * 0.9); },
+  cowbell(v, t) { metal(t, [540, 800], 2000, 500, 0.38, v * 1.1); burst(t, 'bandpass', 2500, 2, 0.015, v * 0.6); },
+  wood(v, t) { tone(t, 'sine', 920, 900, 0.07, v * 1.2); tone(t, 'sine', 2380, 2300, 0.035, v * 0.6); burst(t, 'bandpass', 1500, 2, 0.012, v * 0.8); },
+  claves(v, t) { tone(t, 'sine', 2450, 2440, 0.09, v * 1.2); tone(t, 'sine', 4900, 4880, 0.03, v * 0.2); },
+  tri(v, t) {
+    [[4180, 1, 1.6], [6630, 0.7, 1.2], [9240, 0.45, 0.8], [11800, 0.25, 0.5], [2090, 0.12, 1]].forEach(([f, g, d]) => tone(t, 'sine', f, f, d, v * 0.35 * g));
+    burst(t, 'highpass', 8000, 0.7, 0.008, v * 0.5);
+  },
+  gong(v, t) {   // upper partials bloom in after the strike
+    [1, 1.47, 2.09, 2.56, 3.39, 4.31, 5.4, 6.9, 8.6].forEach((r, k) => {
+      const f = 130 * r * (1 + (Math.random() - 0.5) * 0.004);
+      tone(t, 'sine', f, f, 4.5 / (1 + k * 0.25), v * 0.5 / (1 + k * 0.35), 0.004 + k * 0.035);
+    });
+    burst(t, 'lowpass', 500, 0.7, 0.05, v * 0.8);
+  },
+  whip(v, t) {   // rising swish, then the crack
+    const s = ctx.createBufferSource(), bp = F('bandpass', 700, 2.5), g = A(0);
+    s.buffer = noiseBuf; s.loop = true;
+    bp.frequency.setValueAtTime(700, t); bp.frequency.exponentialRampToValueAtTime(7000, t + 0.07);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v * 1.2, t + 0.065); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    link(s, bp, g, master); s.start(t); s.stop(t + 0.12);
+    burst(t + 0.07, 'highpass', 2200, 0.5, 0.06, v * 3.5); burst(t + 0.07, 'bandpass', 1500, 1, 0.03, v * 2.5);
+  },
+  vibra(v, t) {  // a rattle that slows down as it dies
+    let gap = 0.02, at = t;
+    for (let k = 0; k < 30; k++) {
+      const g = v * 4 * Math.exp(-(at - t) / 0.4);
+      burst(at, 'bandpass', 2700, 4, 0.012, g); tone(at, 'sine', 1150, 1000, 0.01, g * 0.2);
+      at += gap; gap *= 1.045;
+    }
+  }
+};
+function headTap(v) { const t = ctx.currentTime; tone(t, 'sine', 240, 110, 0.16, v * 2.4); burst(t, 'lowpass', 900, 0.7, 0.04, v * 1.2); }
+function chime(v) {
+  const t = ctx.currentTime, f = [1047, 1175, 1319, 1568, 1760, 2093][Math.floor(Math.random() * 6)];
+  tone(t, 'sine', f, f, 2.2, v * 0.5); tone(t, 'sine', f * 2.76, f * 2.76, 1, v * 0.2); tone(t, 'sine', f * 5.4, f * 5.4, 0.4, v * 0.08);
 }
 
-/* ---------- Shake detection ---------- */
-// A hit fires at each peak of acceleration; a reversal of direction counts as a new stroke.
-let armed = true, above = 0, prev = 0, lastFire = 0, fv = [0, 0, 0], level = 0, peak = 0, grav = null, got = false;
-const hi = () => 12 - +$('sens').value;      // m/s² needed to trigger: 11 (least sensitive) to 2
-function onMotion(ev) {
-  let v; const a = ev.acceleration, g = ev.accelerationIncludingGravity;
-  if (a && a.x != null) v = [a.x, a.y, a.z];
-  else if (g && g.x != null) {
-    grav = grav ? [grav[0] * 0.9 + g.x * 0.1, grav[1] * 0.9 + g.y * 0.1, grav[2] * 0.9 + g.z * 0.1] : [g.x, g.y, g.z];
-    v = [g.x - grav[0], g.y - grav[1], g.z - grav[2]];
-  } else return;
-  got = true;
-  step(v, performance.now());
+/* ================= Behaviors =================
+   start(L): build a sustained voice. motion(i, L): called on every sensor sample with
+   i = { m: acceleration m/s², g: unit gravity [x, y, z], w: rotation °/s, dt: seconds }.
+   hit(v): called on each flick with strength 0.25 to 1. tap(): pad pressed. */
+const O = (L, type, f) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.start(); L.srcs.push(o); return o; };
+const NZ = L => { const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true; s.start(); L.srcs.push(s); return s; };
+const shakeE = m => Math.pow(clamp((m - trig() * 0.6) / 26), 1.5);
+const B = {
+  model: {
+    motion(i) { drive(shakeE(i.m)); },
+    hit(v) { if (!voice) burst(ctx.currentTime, 'bandpass', 4000, 1, 0.08, v * 1.2); },   // only if the model could not load
+    tap() { drive(0.9, true); if (cur.id === 'tamb') headTap(0.8); if (!voice) B.model.hit(0.8); }
+  },
+  strike: { hit(v) { HIT[cur.id](v * 0.5, ctx.currentTime); }, tap() { HIT[cur.id](0.4, ctx.currentTime); } },
+  rain: {   // pebbles drain from one end to the other while the phone is tipped
+    motion(i) {
+      const before = S.pos; S.pos = clamp(S.pos + i.g[1] * i.dt * 0.35);
+      drive(clamp(Math.abs(S.pos - before) / (i.dt * 0.35)) * 0.6);
+    },
+    tap() { drive(0.5, true); }
+  },
+  ocean: {  // beads roll across a drum head and stop at the rim
+    motion(i) {
+      let x = S.px + i.g[0] * i.dt * 0.8, y = S.py + i.g[1] * i.dt * 0.8; const r = Math.hypot(x, y);
+      if (r > 1) { x /= r; y /= r; }
+      const speed = Math.hypot(x - S.px, y - S.py) / i.dt; S.px = x; S.py = y;
+      drive(clamp(speed * 1.6));
+    },
+    tap() { drive(0.6, true); }
+  },
+  chimes: {
+    motion(i) {
+      const s = clamp((i.m - 0.4) / 5) + clamp(i.w / 250) * 0.6;
+      if (Math.random() < clamp(s) * i.dt * 9) chime(0.25 + Math.random() * 0.5 * clamp(s + 0.3));
+    },
+    tap() { chime(0.7); }
+  },
+  whistle: {
+    start(L) { L.o = O(L, 'sine', 800); L.bp = F('bandpass', 800, 9); link(L.o, A(0.5), L.out); link(NZ(L), L.bp, A(0.35), L.out); },
+    motion(i, L) { const f = 500 * Math.pow(2, i.g[1] + 1); to(L.o.frequency, f, 0.02); to(L.bp.frequency, f, 0.02); to(L.out.gain, held ? 0.6 : 0, 0.03); }
+  },
+  theremin: {
+    start(L) {
+      L.o = O(L, 'sine', 440); L.o2 = O(L, 'triangle', 440); L.dep = A(4);
+      link(O(L, 'sine', 5.5), L.dep); L.dep.connect(L.o.frequency); L.dep.connect(L.o2.frequency);
+      link(L.o, A(0.5), L.out); link(L.o2, A(0.12), L.out);
+    },
+    motion(i, L) {
+      const f = 220 * Math.pow(2, (i.g[1] + 1) * 1.5);
+      to(L.o.frequency, f, 0.06); to(L.o2.frequency, f, 0.06); to(L.dep.gain, f * 0.012, 0.06); to(L.out.gain, held ? 0.6 : 0, 0.05);
+    }
+  },
+  swish: {
+    start(L) { L.bp = F('bandpass', 500, 1.3); link(NZ(L), L.bp, L.out); },
+    motion(i, L) { to(L.bp.frequency, clamp(300 + i.w * 7, 300, 7000)); to(L.out.gain, Math.pow(clamp((i.w - 60) / 700), 1.6) * 1.0); }
+  },
+  hum: {
+    start(L) {
+      L.base = [92, 92.8, 46]; L.lp = F('lowpass', 650, 3); L.lp.connect(L.out);
+      L.os = L.base.map((f, k) => { const o = O(L, k < 2 ? 'sawtooth' : 'square', f); link(o, A(0.33), L.lp); return o; });
+      to(L.out.gain, 0.14, 0.2);
+    },
+    motion(i, L) {
+      const k = 1 + Math.min(i.w, 900) / 1800;
+      L.os.forEach((o, n) => to(o.frequency, L.base[n] * k, 0.05));
+      to(L.lp.frequency, 650 + i.w * 3, 0.05); to(L.out.gain, 0.14 + clamp(i.w / 600) * 0.55, 0.05);
+    },
+    hit(v) { const t = ctx.currentTime; burst(t, 'bandpass', 3200, 1.2, 0.12, v * 1.5); tone(t, 'square', 1300, 700, 0.1, v * 0.3); },
+    tap() { B.hum.hit(0.8); }
+  },
+  whirly: {  // the note jumps up the harmonic series as it spins faster
+    start(L) { L.o = O(L, 'sine', 380); L.bp = F('bandpass', 380, 14); link(L.o, A(0.6), L.out); link(NZ(L), L.bp, A(1.2), L.out); },
+    motion(i, L) {
+      const n = i.w < 180 ? 0 : Math.min(6, 2 + Math.floor((i.w - 180) / 190));
+      if (n) { to(L.o.frequency, 190 * n, 0.04); to(L.bp.frequency, 190 * n, 0.04); }
+      to(L.out.gain, n ? clamp((i.w - 180) / 500, 0.25, 1) * 0.6 : 0, 0.05);
+    }
+  },
+  ratchet: {
+    motion(i) {
+      S.ang += i.w * i.dt;
+      for (let k = 0; S.ang >= 14 && k < 4; k++) { S.ang -= 14; B.ratchet.click(ctx.currentTime + k * 0.004); }
+      if (S.ang >= 14) S.ang = 0;
+    },
+    click(t) { burst(t, 'bandpass', 1900, 2.5, 0.018, 1.6); tone(t, 'sine', 950, 700, 0.012, 0.3); },
+    tap() { for (let k = 0; k < 5; k++) B.ratchet.click(ctx.currentTime + k * 0.03); }
+  },
+  bull: {
+    start(L) {
+      L.o = O(L, 'sawtooth', 60); L.trem = A(0.6); L.lfo = O(L, 'sine', 2);
+      const depth = A(0.4); link(L.lfo, depth); depth.connect(L.trem.gain);
+      link(L.o, F('lowpass', 480, 1), L.trem, L.out);
+    },
+    motion(i, L) { to(L.o.frequency, Math.min(170, 55 + i.w * 0.1), 0.08); to(L.lfo.frequency, Math.max(1, i.w / 120), 0.1); to(L.out.gain, clamp((i.w - 80) / 600) * 0.8, 0.06); }
+  }
+};
+
+// Switch the sound engine to the current instrument.
+function activate() {
+  if (!on()) return;
+  if (live) {
+    const L = live; live = null;
+    to(L.out.gain, 0, 0.02);
+    setTimeout(() => { L.srcs.forEach(s => { try { s.stop(); } catch (e) {} }); try { L.out.disconnect(); } catch (e) {} }, 250);
+  }
+  if (energy) { energy.cancelScheduledValues(ctx.currentTime); energy.setTargetAtTime(0, ctx.currentTime, 0.01); }
+  if (voice && (cur.beh === 'model' || cur.beh === 'rain' || cur.beh === 'ocean')) voice.port.postMessage(cur.id);
+  S.pos = 0.5; S.px = S.py = S.ang = 0;
+  const b = B[cur.beh];
+  if (b.start) { live = { out: A(0), srcs: [] }; live.out.connect(master); b.start(live); }
 }
-function step(v, t) {
-  const m = Math.hypot(v[0], v[1], v[2]), H = hi();
-  level = Math.max(level * 0.88, m); peak = Math.max(peak * 0.995, m);
-  drive(Math.pow(Math.max(0, Math.min(1, (m - H * 0.6) / 26)), 1.5));
-  if (!armed && t - lastFire > 70 && (m < H * 0.55 || (m > H && v[0] * fv[0] + v[1] * fv[1] + v[2] * fv[2] < 0))) { armed = true; above = 0; }
+
+/* ================= Motion ================= */
+// A hit fires at each peak of acceleration; a reversal of direction counts as a new stroke.
+let armed = true, above = 0, prev = 0, lastFire = 0, fv = [0, 0, 0], level = 0, peakM = 0, peakW = 0, grav = null, got = false, lastT = 0;
+const trig = () => 12 - +$('sens').value;      // m/s² needed to trigger: 11 (least sensitive) to 2
+function onMotion(ev) {
+  const a = ev.acceleration, g = ev.accelerationIncludingGravity, r = ev.rotationRate;
+  if (!g || g.x == null) return;
+  const f = IOS ? -1 : 1, G = [g.x * f, g.y * f, g.z * f];   // iOS reports gravity with the opposite sign
+  let v;
+  if (a && a.x != null) v = [a.x, a.y, a.z];
+  else { grav = grav ? grav.map((x, k) => x * 0.9 + G[k] * 0.1) : G; v = G.map((x, k) => x - grav[k]); }
+  const n = Math.hypot(G[0], G[1], G[2]) || 1, t = performance.now();
+  got = true;
+  input({ v, m: Math.hypot(v[0], v[1], v[2]), g: [G[0] / n, G[1] / n, G[2] / n],
+          w: r && r.alpha != null ? Math.hypot(r.alpha, r.beta, r.gamma) : 0, dt: clamp((t - lastT) / 1000, 0.005, 0.05), t });
+  lastT = t;
+}
+function input(i) {
+  const H = trig(), m = i.m, v = i.v;
+  level = Math.max(level * 0.88, m / 30, i.w / 900); peakM = Math.max(peakM * 0.995, m); peakW = Math.max(peakW * 0.99, i.w);
+  if (!armed && i.t - lastFire > 70 && (m < H * 0.55 || (m > H && v[0] * fv[0] + v[1] * fv[1] + v[2] * fv[2] < 0))) { armed = true; above = 0; }
   if (armed) {
     if (m > H) {
       if (m < prev || ++above >= 2) {
-        const top = Math.max(m, prev);
-        fire(Math.max(0.25, Math.min(1, 0.25 + (top - H) / 28)), v[0]);
-        armed = false; lastFire = t; fv = v;
+        fire(clamp(0.25 + (Math.max(m, prev) - H) / 28, 0.25, 1), v[0]);
+        armed = false; lastFire = i.t; fv = v;
       }
     } else above = 0;
   }
   prev = m;
+  const b = B[cur.beh];
+  if (on() && b.motion && (!b.start || live)) b.motion(i, live);
+  $('dot').style.transform = 'translate(' + (i.g[0] * 46).toFixed(1) + 'px,' + (-i.g[1] * 46).toFixed(1) + 'px)';
+}
+function pulse(v, kick) {
+  const el = $('pad');
+  el.style.setProperty('--kick', (kick < 0 ? -1 : 1) * (1 + v * 3) + 'deg');
+  el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit');
+}
+function fire(v, kick) {
+  hits++; $('hits').textContent = hits + (hits === 1 ? ' hit' : ' hits');
+  const b = B[cur.beh];
+  if (on() && b.hit) b.hit(v);
+  pulse(v, kick);
 }
 setInterval(() => {
-  $('lvl').style.width = Math.min(100, level / 30 * 100) + '%';
-  $('peak').textContent = peak.toFixed(1) + ' m/s²';
-  if (!got) level *= 0.8;
+  $('lvl').style.width = clamp(level) * 100 + '%';
+  $('pad').style.setProperty('--e', clamp(level).toFixed(2));
+  $('peak').textContent = cur.fam === 'swing' ? Math.round(peakW) + ' °/s' : peakM.toFixed(1) + ' m/s²';
+  if (!got && !held) level *= 0.8;
 }, 60);
 
-/* ---------- Controls ---------- */
-function pick(k) {
-  kind = k;
-  $('pickTamb').setAttribute('aria-pressed', k === 'tamb'); $('pickMar').setAttribute('aria-pressed', k === 'mar');
-  $('svgTamb').toggleAttribute('hidden', k !== 'tamb'); $('svgMar').toggleAttribute('hidden', k !== 'mar');
-  if (voice) voice.port.postMessage(k);
-  if (ctx) say();
+/* ================= Picker ================= */
+function select(id) {
+  cur = LIST.find(x => x.id === id) || LIST[0];
+  $('fams').innerHTML = ''; $('chips').innerHTML = '';
+  FAMS.forEach(([f, label]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+    b.setAttribute('aria-pressed', f === cur.fam);
+    b.addEventListener('click', () => select(LIST.find(x => x.fam === f).id));
+    $('fams').appendChild(b);
+  });
+  LIST.filter(x => x.fam === cur.fam).forEach(x => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = x.name;
+    b.setAttribute('aria-pressed', x === cur);
+    b.addEventListener('click', () => select(x.id));
+    $('chips').appendChild(b);
+  });
+  $('famName').textContent = FAMS.find(f => f[0] === cur.fam)[1]; $('instName').textContent = cur.name;
+  $('msg').textContent = cur.title; $('sub').textContent = cur.how;
+  try { localStorage.setItem('shakeKitInst', cur.id); } catch (e) {}
+  activate();
 }
-function say(msg, sub) {
-  $('msg').textContent = msg || (kind === 'tamb' ? 'Shake it. Tap the head for a hit.' : 'Shake it. Flick the wrist for a sharp hit.');
-  $('sub').textContent = sub || (got ? 'Harder shakes play louder.' : 'Tap the instrument to hear it.');
-}
-$('pickTamb').addEventListener('click', () => pick('tamb'));
-$('pickMar').addEventListener('click', () => pick('mar'));
-$('inst').addEventListener('pointerdown', async () => {
-  try { await initAudio(); } catch (e) {}
-  if (ctx && ctx.state === 'running' && kind === 'tamb') headTap(0.8);
-  drive(0.9, true);
-  fire(0.8, 1);
+
+/* ================= Pad: tap to play, and a touch stand-in when there are no sensors ================= */
+const pad = $('pad'); let px = 0, py = 0, sp = 0, lx = 0, ly = 0, lt = 0;
+const pos = e => { const r = pad.getBoundingClientRect(); px = clamp((e.clientX - r.left) / r.width * 2 - 1, -1, 1); py = clamp((e.clientY - r.top) / r.height * 2 - 1, -1, 1); };
+pad.addEventListener('pointerdown', async e => {
+  try { pad.setPointerCapture(e.pointerId); } catch (err) {}
+  held = true; pos(e); lx = e.clientX; ly = e.clientY; lt = e.timeStamp; sp = 0;
+  try { await initAudio(); } catch (err) {}
+  const b = B[cur.beh];
+  if (on() && b.tap) b.tap();
+  pulse(0.8, 1);
 });
+pad.addEventListener('pointermove', e => {
+  if (!held) return; pos(e);
+  sp = Math.hypot(e.clientX - lx, e.clientY - ly) / Math.max(1, e.timeStamp - lt); lx = e.clientX; ly = e.clientY; lt = e.timeStamp;
+});
+const release = () => {
+  if (!held) return; held = false;
+  if (!got) fake(0, 0, 0);
+  else if (live && (cur.beh === 'whistle' || cur.beh === 'theremin')) to(live.out.gain, 0, 0.04);
+};
+pad.addEventListener('pointerup', release); pad.addEventListener('pointercancel', release);
+// Without sensors, dragging on the pad stands in for tilt (position) and swing (drag speed).
+function fake(x, y, w) {
+  const g = [x * 0.8, -y * 0.9, 0.3], n = Math.hypot(g[0], g[1], g[2]);
+  input({ v: [0, 0, 0], m: 0, g: g.map(c => c / n), w, dt: 0.016, t: performance.now() });
+}
+setInterval(() => { if (held && !got) { fake(px, py, Math.min(900, sp * 1500)); sp *= 0.9; } }, 16);
+
 $('btn').addEventListener('click', async () => {
-  let why = '';
-  try { await initAudio(); } catch (e) { why = 'Sound could not start in this browser. '; }
+  // Both requests start inside the tap itself, which is what Safari requires.
+  let why = '', audio;
+  try { audio = initAudio(); } catch (e) { audio = Promise.reject(e); }
+  audio = audio.catch(() => { why = 'Sound could not start in this browser. '; });
   try {
-    if (typeof DeviceMotionEvent === 'undefined') throw 0;
-    if (typeof DeviceMotionEvent.requestPermission === 'function' && await DeviceMotionEvent.requestPermission() !== 'granted') throw 1;
+    if (typeof DeviceMotionEvent === 'undefined') { await audio; throw 0; }
+    const asked = typeof DeviceMotionEvent.requestPermission === 'function' ? DeviceMotionEvent.requestPermission() : Promise.resolve('granted');
+    await audio;
+    if (await asked !== 'granted') throw 1;
     addEventListener('devicemotion', onMotion);
-    $('btn').hidden = true; say();
-    setTimeout(() => { if (!got) say('', 'No motion data arrived. Open this page in Safari on an iPhone, or tap the instrument to play.'); else say(); }, 1500);
+    $('btn').hidden = true;
+    setTimeout(() => { if (!got) $('sub').textContent = 'No motion data arrived. Open this page in Safari on an iPhone, or press and drag on the pad to play.'; }, 1500);
   } catch (e) {
     $('btn').hidden = e !== 1;
-    say(e === 1 ? 'Motion access was declined.' : '', why + (e === 1 ? 'Reload the page and tap Allow. You can still tap the instrument to play.' : 'No motion sensors here. Tap the instrument to play.'));
+    $('msg').textContent = e === 1 ? 'Motion access was declined.' : 'No motion sensors here.';
+    $('sub').textContent = why + (e === 1 ? 'Reload the page and tap Allow. You can still press and drag on the pad to play.' : 'Press and drag on the pad to play.');
   }
 });
+
+let first = 'tamb';
+try { first = localStorage.getItem('shakeKitInst') || first; } catch (e) {}
+select(first);
 </script>
 </body>
 </html>
