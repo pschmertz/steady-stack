@@ -87,6 +87,7 @@ header a{color:var(--muted);font-size:13px;text-underline-offset:3px}
   <button id="btn" type="button">Play ball</button>
 </section>
 
+<script src="sfx.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -105,17 +106,19 @@ function judge(d, w) {
 }
 
 /* ---------- Sound (all synthesized) ---------- */
-let ctx = null, master = null, noiseBuf = null, bed = null;
+let ctx = null, master = null, noiseBuf = null, bed = null, SFX = null;
 function initAudio() {
   if (!ctx) {
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}   // play even with the silent switch on
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -6; comp.ratio.value = 4; comp.attack.value = 0.002; comp.release.value = 0.1;
-    master = ctx.createGain(); master.gain.value = 0.9; master.connect(comp); comp.connect(ctx.destination);
+    master = ctx.createGain(); master.gain.value = 0.9; master.connect(comp);
+    const trim = ctx.createGain(); trim.gain.value = 0.75; comp.connect(trim); trim.connect(ctx.destination);   // headroom: the compressor adds make-up gain
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    SFX = makeSfx(ctx, master, noiseBuf);
   }
   return ctx.resume();
 }
@@ -135,12 +138,6 @@ function tone(t, f0, f1, dur, gain, attack) {
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t + (attack || 0.002)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   link(o, g, master); o.start(t); o.stop(t + dur + 0.02);
 }
-// Wood on leather: a hard click, three short ringing modes of the bat, and a low knock.
-function crack(t, v) {
-  burst(t, 'highpass', 1400, 0.7, 0.006, v * 1.6);
-  tone(t, 1180, 1100, 0.045, v * 1.4); tone(t, 2150, 2050, 0.028, v * 0.9); tone(t, 3300, 3200, 0.016, v * 0.5);
-  tone(t, 340, 170, 0.05, v);
-}
 function tick(t) { burst(t, 'highpass', 2500, 0.7, 0.004, 0.9); tone(t, 2150, 2050, 0.02, 0.35); }       // foul tip
 function pop(t) { burst(t, 'lowpass', 1000, 0.7, 0.03, 1.6); tone(t, 170, 85, 0.07, 1.2); }               // ball into the mitt
 function swish(t) { const g = A(0), bp = F('bandpass', 900, 1.5);
@@ -152,22 +149,6 @@ function whoosh(t, dur) { const g = A(0), bp = F('bandpass', 500, 2);
   bp.frequency.setValueAtTime(500, t); bp.frequency.exponentialRampToValueAtTime(2600, t + dur);
   g.gain.setValueAtTime(0.003, t); g.gain.exponentialRampToValueAtTime(0.55, t + dur); g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.03);
   link(noise(t, t + dur + 0.06), bp, g, master); }
-// A crowd: four bands of noise that each swell and fade on their own, plus scattered claps and a few whistles.
-function crowd(t, level, dur) {
-  const out = A(0);
-  out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(level, t + 0.45);
-  out.gain.setValueAtTime(level, t + dur * 0.55); out.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  out.connect(master);
-  [[620, 0.8, 1], [1150, 1, 0.8], [2300, 1.2, 0.5], [3400, 1.5, 0.25]].forEach(([f, q, g]) => {
-    const band = A(g * 0.6), lfo = ctx.createOscillator(), depth = A(g * 0.35);
-    lfo.frequency.value = 0.7 + Math.random() * 2.5; link(lfo, depth); depth.connect(band.gain);
-    lfo.start(t); lfo.stop(t + dur + 0.1);
-    link(noise(t, t + dur + 0.1), F('bandpass', f, q), band, out);
-  });
-  for (let k = Math.round(level * dur * 28); k > 0; k--)
-    burst(t + 0.2 + Math.random() * Math.max(0.1, dur - 0.5), 'bandpass', 1600 + Math.random() * 1600, 1.5, 0.014, level * (0.15 + Math.random() * 0.25));
-  for (let k = Math.round(level * 3); k > 0; k--) { const f = 2100 + Math.random() * 900; tone(t + 0.3 + Math.random() * dur * 0.5, f, f * 1.25, 0.28, level * 0.06, 0.05); }
-}
 function groan(t) { const g = A(0), bp = F('bandpass', 700, 1);
   bp.frequency.setValueAtTime(800, t); bp.frequency.exponentialRampToValueAtTime(380, t + 1.1);
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.2); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
@@ -225,12 +206,12 @@ function swing(w, ts) {
   if (r.kind === 'miss') { swish(t); return settle('Swing and a miss', when, 'bad', 2300); }      // the mitt pop still follows
   G.contact = true; ball(0);
   $('zone').classList.remove('hit'); void $('zone').offsetWidth; $('zone').classList.add('hit');
-  if (r.kind === 'foul') { tick(t); crowd(t + 0.1, 0.22, 1.2); return settle('Foul tip', when, '', 2300); }
-  crack(t, 0.5 + 0.5 * r.p);
+  if (r.kind === 'foul') { tick(t); SFX.crowd(t + 0.1, 0.22, 1.2); return settle('Foul tip', when, '', 2300); }
+  SFX.crack(t, 0.5 + 0.5 * r.p);
   if (r.feet > G.long) G.long = r.feet;
-  if (r.kind === 'hr') { G.hr++; crowd(t + 0.25, 1, 4.6); settle('Home run', r.feet + ' ft · ' + when, 'good', 4600); }
-  else if (r.kind === 'deep') { crowd(t + 0.25, 0.5, 2.4); settle('Deep fly ball', r.feet + ' ft · ' + when, '', 2800); }
-  else { crowd(t + 0.25, 0.3, 1.6); settle('Base hit', r.feet + ' ft · ' + when, '', 2400); }
+  if (r.kind === 'hr') { G.hr++; SFX.crowd(t + 0.25, 1, 4.6); settle('Home run', r.feet + ' ft · ' + when, 'good', 4600); }
+  else if (r.kind === 'deep') { SFX.crowd(t + 0.25, 0.5, 2.4); settle('Deep fly ball', r.feet + ' ft · ' + when, '', 2800); }
+  else { SFX.crowd(t + 0.25, 0.3, 1.6); settle('Base hit', r.feet + ' ft · ' + when, '', 2400); }
 }
 function settle(call, detail, cls, pause) {
   G.phase = 'result'; show(call, detail, cls); board();
@@ -240,7 +221,7 @@ function finish() {
   G.phase = 'idle'; murmur(false); ball(0);
   if (G.hr > G.best) { G.best = G.hr; try { localStorage.setItem('swingDerbyBest', G.best); } catch (e) {} }
   board(); show(G.hr + (G.hr === 1 ? ' home run' : ' home runs'), 'Longest ' + G.long + ' ft', G.hr ? 'good' : '');
-  if (G.hr >= 3) crowd(ctx.currentTime, 0.8, 3.5);
+  if (G.hr >= 3) SFX.crowd(ctx.currentTime, 0.8, 3.5);
   $('msg').textContent = 'Round over.'; $('sub').textContent = 'A home run is 350 ft or more. Timing within about 110 ms and a faster swing both add distance.';
   $('btn').textContent = 'Play again'; $('btn').hidden = false;
 }
