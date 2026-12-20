@@ -30,7 +30,7 @@ button{font:inherit;color:inherit;border:0;background:none}
 button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--go);outline-offset:2px}
 [hidden]{display:none!important}
 
-header{display:flex;align-items:center;gap:12px;padding:14px 18px 10px}
+header{display:flex;align-items:center;gap:14px;padding:14px 18px 10px}
 h1{font:800 13px/1 var(--font);font-stretch:118%;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);flex:1}
 header a{color:var(--muted);font-size:13px;text-underline-offset:3px}
 
@@ -70,6 +70,7 @@ input[type=range]{flex:1;accent-color:var(--birch);height:26px}
 <body>
 <header>
   <h1>Shake Kit</h1>
+  <a href="derby.html">Swing Derby</a>
   <a href="./">Steady Stack</a>
 </header>
 <div class="fams" id="fams" role="group" aria-label="Kind of motion"></div>
@@ -128,11 +129,14 @@ const LIST = [
   ['gong', 'Gong', 'strike', 'strike', ...FLICK],
   ['whip', 'Whip crack', 'strike', 'strike', 'Crack it.', 'Snap the phone forward and stop hard. The crack lands just after the flick.'],
   ['vibra', 'Vibraslap', 'strike', 'strike', ...FLICK],
+  ['glass', 'Glass smash', 'strike', 'smash', 'Fake a throw.', 'Flick the phone forward as if throwing a glass, and keep hold of it. Harder throws fly longer before they smash.'],
+  ['plate', 'Plate smash', 'strike', 'smash', 'Fake a throw.', 'Flick the phone forward as if throwing a plate, and keep hold of it. Harder throws fly longer before they smash.'],
   ['rain', 'Rain stick', 'tilt', 'rain', 'Tip it on end.', 'Stand the phone upright and the pebbles pour for about 3 seconds. Flip it over to pour again.'],
   ['ocean', 'Ocean drum', 'tilt', 'ocean', 'Tilt it slowly.', 'Hold the phone flat and roll it from side to side. The beads sweep across like surf.'],
   ['whistle', 'Slide whistle', 'tilt', 'whistle', 'Hold the pad and tilt.', 'Raise the top of the phone to slide the pitch up. Lower it to slide down.'],
   ['theremin', 'Theremin', 'tilt', 'theremin', 'Hold the pad and tilt.', 'Raise the top of the phone for higher notes. Let go to stop.'],
   ['chimes', 'Wind chimes', 'tilt', 'chimes', 'Sway it gently.', 'A light sway rings a few tubes. More movement rings more.'],
+  ['bat', 'Baseball bat', 'swing', 'bat', 'Swing for the fence.', 'A full swing cracks the bat and the crowd roars. Faster swings get a bigger cheer. Grip the phone firmly.'],
   ['swish', 'Sword swish', 'swing', 'swish', 'Swing it.', 'Faster swings sound higher and louder.'],
   ['hum', 'Energy sword', 'swing', 'hum', 'Swing it.', 'It hums while idle, rises as you swing, and clashes on a sharp stop.'],
   ['whirly', 'Whirly tube', 'swing', 'whirly', 'Spin it in a circle.', 'Faster spinning jumps to higher notes.'],
@@ -144,7 +148,7 @@ const FAMS = [['shake', 'Shake'], ['strike', 'Strike'], ['tilt', 'Tilt'], ['swin
 /* ================= Sound plumbing ================= */
 let ctx = null, master = null, noiseBuf = null, voice = null, energy = null, loading = null;
 let cur = LIST[0], live = null, held = false, hits = 0;
-const S = { pos: 0.5, px: 0, py: 0, ang: 0 };          // per-instrument motion state
+const S = { pos: 0.5, px: 0, py: 0, ang: 0, wPrev: 0, wArm: true, lastThrow: 0 };          // per-instrument motion state
 function initAudio() {
   if (!ctx) {
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}   // play even with the silent switch on
@@ -247,6 +251,51 @@ function chime(v) {
   tone(t, 'sine', f, f, 2.2, v * 0.5); tone(t, 'sine', f * 2.76, f * 2.76, 1, v * 0.2); tone(t, 'sine', f * 5.4, f * 5.4, 0.4, v * 0.08);
 }
 
+// Wood on leather: a hard click, three short ringing modes of the bat, and a low knock.
+function crack(t, v) {
+  burst(t, 'highpass', 1400, 0.7, 0.006, v * 1.6);
+  tone(t, 'sine', 1180, 1100, 0.045, v * 1.4); tone(t, 'sine', 2150, 2050, 0.028, v * 0.9); tone(t, 'sine', 3300, 3200, 0.016, v * 0.5);
+  tone(t, 'sine', 340, 170, 0.05, v);
+}
+// A crowd: four bands of noise that each swell and fade on their own, plus scattered claps and a few whistles.
+function crowd(t, level, dur) {
+  const out = A(0);
+  out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(level, t + 0.45);
+  out.gain.setValueAtTime(level, t + dur * 0.55); out.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  out.connect(master);
+  [[620, 0.8, 1], [1150, 1, 0.8], [2300, 1.2, 0.5], [3400, 1.5, 0.25]].forEach(([f, q, g]) => {
+    const src = ctx.createBufferSource(), band = A(g * 0.6), lfo = ctx.createOscillator(), depth = A(g * 0.35);
+    src.buffer = noiseBuf; src.loop = true;
+    lfo.frequency.value = 0.7 + Math.random() * 2.5; link(lfo, depth); depth.connect(band.gain);
+    link(src, F('bandpass', f, q), band, out);
+    src.start(t, Math.random() * 0.9); src.stop(t + dur + 0.1); lfo.start(t); lfo.stop(t + dur + 0.1);
+  });
+  for (let k = Math.round(level * dur * 28); k > 0; k--)
+    burst(t + 0.2 + Math.random() * Math.max(0.1, dur - 0.5), 'bandpass', 1600 + Math.random() * 1600, 1.5, 0.014, level * (0.15 + Math.random() * 0.25));
+  for (let k = Math.round(level * 3); k > 0; k--) { const f = 2100 + Math.random() * 900; tone(t + 0.3 + Math.random() * dur * 0.5, 'sine', f, f * 1.25, 0.28, level * 0.06, 0.05); }
+}
+// Something leaving the hand: air noise that drops and fades as it flies away.
+function fly(t, dur) {
+  const s = ctx.createBufferSource(), bp = F('bandpass', 1900, 1.5), g = A(0);
+  s.buffer = noiseBuf; s.loop = true;
+  bp.frequency.setValueAtTime(1900, t); bp.frequency.exponentialRampToValueAtTime(650, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.45, t + 0.04); g.gain.exponentialRampToValueAtTime(0.03, t + dur);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.02);
+  link(s, bp, g, master); s.start(t); s.stop(t + dur + 0.05);
+}
+// Impact, then a spray of shards that each ring at their own pitch. Glass is high and long; a plate is lower, duller and clatters.
+function shatter(t, v, glass) {
+  burst(t, 'highpass', glass ? 2500 : 900, 0.7, glass ? 0.05 : 0.04, v * 1.4);
+  tone(t, 'sine', glass ? 900 : 420, glass ? 500 : 200, 0.05, v * 1.2);
+  for (let k = glass ? 34 : 16; k > 0; k--) {
+    const d = Math.pow(Math.random(), 1.6) * (glass ? 0.45 : 0.35), f = glass ? 2200 + Math.random() * 7500 : 700 + Math.random() * 3200;
+    tone(t + d, 'sine', f, f * 0.995, glass ? 0.05 + Math.random() * 0.25 : 0.03 + Math.random() * 0.09, v * (glass ? 0.22 : 0.3) * (1 - d));
+  }
+  for (let k = glass ? 14 : 8; k > 0; k--)
+    burst(t + Math.random() * (glass ? 0.5 : 0.4), 'bandpass', glass ? 5000 + Math.random() * 4000 : 1800 + Math.random() * 2000, 3, 0.012, v * 0.5);
+  if (!glass) for (let k = 0; k < 5; k++) { const f = 1300 + Math.random() * 900; tone(t + 0.25 + k * 0.09 + Math.random() * 0.05, 'sine', f, f * 0.93, 0.035, v * 0.35 / (k + 1)); }
+}
+
 /* ================= Behaviors =================
    start(L): build a sustained voice. motion(i, L): called on every sensor sample with
    i = { m: acceleration m/s², g: unit gravity [x, y, z], w: rotation °/s, dt: seconds }.
@@ -261,6 +310,25 @@ const B = {
     tap() { drive(0.9, true); if (cur.id === 'tamb') headTap(0.8); if (!voice) B.model.hit(0.8); }
   },
   strike: { hit(v) { HIT[cur.id](v * 0.5, ctx.currentTime); }, tap() { HIT[cur.id](0.4, ctx.currentTime); } },
+  smash: {  // one throw, one smash: the second jolt of the same throw is ignored
+    hit(v) {
+      const now = performance.now(); if (now - S.lastThrow < 1200) return; S.lastThrow = now;
+      const t = ctx.currentTime, flight = 0.25 + 0.45 * v;
+      fly(t, flight); shatter(t + flight, 0.6 + 0.4 * v, cur.id === 'glass');
+    },
+    tap() { shatter(ctx.currentTime, 0.8, cur.id === 'glass'); }
+  },
+  bat: {    // the peak of rotation speed is the moment of contact
+    motion(i) {
+      if (S.wArm && S.wPrev > 300 && i.w < S.wPrev) {
+        S.wArm = false;
+        const v = clamp((S.wPrev - 300) / 900), t = ctx.currentTime;
+        crack(t, 0.5 + 0.5 * v); crowd(t + 0.25, 0.35 + 0.65 * v, 2 + 2.5 * v); pulse(v, 1);
+      } else if (!S.wArm && i.w < 120) S.wArm = true;
+      S.wPrev = i.w;
+    },
+    tap() { const t = ctx.currentTime; crack(t, 0.8); crowd(t + 0.25, 0.7, 3); }
+  },
   rain: {   // pebbles drain from one end to the other while the phone is tipped
     motion(i) {
       const before = S.pos; S.pos = clamp(S.pos + i.g[1] * i.dt * 0.35);
@@ -354,7 +422,7 @@ function activate() {
   }
   if (energy) { energy.cancelScheduledValues(ctx.currentTime); energy.setTargetAtTime(0, ctx.currentTime, 0.01); }
   if (voice && (cur.beh === 'model' || cur.beh === 'rain' || cur.beh === 'ocean')) voice.port.postMessage(cur.id);
-  S.pos = 0.5; S.px = S.py = S.ang = 0;
+  S.pos = 0.5; S.px = S.py = S.ang = S.wPrev = S.lastThrow = 0; S.wArm = true;
   const b = B[cur.beh];
   if (b.start) { live = { out: A(0), srcs: [] }; live.out.connect(master); b.start(live); }
 }

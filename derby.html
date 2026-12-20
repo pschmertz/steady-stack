@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Swing Derby</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<style>
+/* Same world as Steady Stack and Shake Kit: birch on dark green felt. Layout: scoreboard, strike zone, call and controls. */
+:root{
+  --felt:#11302d; --felt-2:#19433f; --line:#2c5c56;
+  --ink:#f4ecd9; --muted:#a3bdb6;
+  --birch:#ebd3a0; --birch-edge:#c6a264;
+  --go:#8fe3b3; --warn:#ff7d5c;
+  --font:"Archivo",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{
+  background:var(--felt);color:var(--ink);font:400 15px/1.35 var(--font);
+  display:flex;flex-direction:column;overflow:hidden;overscroll-behavior:none;touch-action:manipulation;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+button{font:inherit;color:inherit;border:0;background:none}
+button:focus-visible,a:focus-visible{outline:2px solid var(--go);outline-offset:2px}
+[hidden]{display:none!important}
+
+header{display:flex;align-items:center;gap:14px;padding:14px 18px 10px}
+h1{font:800 13px/1 var(--font);font-stretch:118%;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);flex:1}
+header a{color:var(--muted);font-size:13px;text-underline-offset:3px}
+
+.board{display:flex;gap:8px;padding:0 18px}
+.board div{flex:1;min-width:0;background:var(--felt-2);border-radius:10px;padding:8px 10px;font-size:12px;color:var(--muted)}
+.board b{display:block;white-space:nowrap;color:var(--ink);font:800 19px/1.2 var(--font);font-stretch:108%;font-variant-numeric:tabular-nums}
+
+#stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:14px 18px}
+#zone{
+  height:min(100%,66vw,300px);aspect-ratio:1;border-radius:50%;position:relative;touch-action:none;
+  background:var(--felt-2);border:9px solid var(--birch);box-shadow:0 0 0 1px var(--birch-edge);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:18px;text-align:center;
+}
+#zone.hit{animation:hit .18s ease-out}
+@keyframes hit{0%{transform:scale(1.07)}100%{transform:none}}
+#ball{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;background:var(--ink);opacity:0;transform:scale(.08);pointer-events:none}
+#call{font:900 30px/1.05 var(--font);font-stretch:110%;text-wrap:balance;position:relative}
+#feet{font:600 15px/1.2 var(--font);color:var(--muted);font-variant-numeric:tabular-nums;position:relative}
+#call.good{color:var(--go)} #call.bad{color:var(--warn)}
+
+.panel{background:var(--felt-2);border-top:1px solid var(--line);display:flex;flex-direction:column;gap:10px;padding:14px 18px calc(14px + env(safe-area-inset-bottom))}
+#msg{font:800 19px/1.15 var(--font);font-stretch:108%;text-wrap:balance}
+#sub{font-size:14px;color:var(--muted);min-height:58px}
+#btn{height:48px;border-radius:10px;background:var(--birch);color:#2a1d08;font-weight:800;font-size:16px;box-shadow:inset 0 -3px 0 var(--birch-edge)}
+#btn:active{transform:translateY(1px)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Swing Derby</h1>
+  <a href="shaker.html">Shake Kit</a>
+  <a href="./">Steady Stack</a>
+</header>
+<div class="board">
+  <div>Pitch<b id="pitchNo">0/10</b></div>
+  <div>Home runs<b id="hrs">0</b></div>
+  <div>Longest<b id="long">0 ft</b></div>
+  <div>Best<b id="best">0</b></div>
+</div>
+
+<main id="stage">
+  <button id="zone" type="button" aria-label="Swing">
+    <span id="ball"></span>
+    <span id="call">Batter up</span>
+    <span id="feet">10 pitches</span>
+  </button>
+</main>
+
+<section class="panel">
+  <div>
+    <p id="msg">Your phone is the bat.</p>
+    <p id="sub">Grip it firmly in both hands. Listen for the pitch and swing as the whoosh arrives. A short, controlled swing is enough.</p>
+  </div>
+  <button id="btn" type="button">Play ball</button>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+
+/* ---------- Rules ---------- */
+const PITCHES = 10;
+const FLIGHTS = [420, 500, 620];   // ms from release to the plate: fast, medium, slow
+const SWING_MIN = 300;             // °/s of rotation that counts as a swing
+// d = swing time minus the moment the ball reaches the plate, in ms. w = peak swing speed in °/s.
+function judge(d, w) {
+  if (d < -200) return { kind: 'miss' };
+  if (d < -110) return { kind: 'foul' };
+  const q = 1 - clamp(Math.abs(d) / 110), p = clamp((w - 350) / 900);
+  const feet = Math.round(110 + 340 * p * (0.5 + 0.5 * q));
+  return { kind: feet >= 350 ? 'hr' : feet >= 250 ? 'deep' : 'single', feet, p };
+}
+
+/* ---------- Sound (all synthesized) ---------- */
+let ctx = null, master = null, noiseBuf = null, bed = null;
+function initAudio() {
+  if (!ctx) {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}   // play even with the silent switch on
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -6; comp.ratio.value = 4; comp.attack.value = 0.002; comp.release.value = 0.1;
+    master = ctx.createGain(); master.gain.value = 0.9; master.connect(comp); comp.connect(ctx.destination);
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  return ctx.resume();
+}
+const on = () => ctx && ctx.state === 'running';
+const F = (type, f, q) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
+const A = v => { const g = ctx.createGain(); g.gain.value = v; return g; };
+const link = (...n) => { for (let i = 0; i < n.length - 1; i++) n[i].connect(n[i + 1]); return n[n.length - 1]; };
+const noise = (t, stop) => { const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true; s.start(t, Math.random() * 1.8); if (stop) s.stop(stop); return s; };
+function burst(t, type, freq, q, dur, gain) {
+  const g = A(0);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  link(noise(t, t + dur + 0.02), F(type, freq, q), g, master);
+}
+function tone(t, f0, f1, dur, gain, attack) {
+  const o = ctx.createOscillator(), g = A(0);
+  o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t + (attack || 0.002)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  link(o, g, master); o.start(t); o.stop(t + dur + 0.02);
+}
+// Wood on leather: a hard click, three short ringing modes of the bat, and a low knock.
+function crack(t, v) {
+  burst(t, 'highpass', 1400, 0.7, 0.006, v * 1.6);
+  tone(t, 1180, 1100, 0.045, v * 1.4); tone(t, 2150, 2050, 0.028, v * 0.9); tone(t, 3300, 3200, 0.016, v * 0.5);
+  tone(t, 340, 170, 0.05, v);
+}
+function tick(t) { burst(t, 'highpass', 2500, 0.7, 0.004, 0.9); tone(t, 2150, 2050, 0.02, 0.35); }       // foul tip
+function pop(t) { burst(t, 'lowpass', 1000, 0.7, 0.03, 1.6); tone(t, 170, 85, 0.07, 1.2); }               // ball into the mitt
+function swish(t) { const g = A(0), bp = F('bandpass', 900, 1.5);
+  bp.frequency.setValueAtTime(700, t); bp.frequency.exponentialRampToValueAtTime(2600, t + 0.12);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.07); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+  link(noise(t, t + 0.25), bp, g, master); }
+// The pitch coming in: rising, brightening air noise that ends at the plate.
+function whoosh(t, dur) { const g = A(0), bp = F('bandpass', 500, 2);
+  bp.frequency.setValueAtTime(500, t); bp.frequency.exponentialRampToValueAtTime(2600, t + dur);
+  g.gain.setValueAtTime(0.003, t); g.gain.exponentialRampToValueAtTime(0.55, t + dur); g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.03);
+  link(noise(t, t + dur + 0.06), bp, g, master); }
+// A crowd: four bands of noise that each swell and fade on their own, plus scattered claps and a few whistles.
+function crowd(t, level, dur) {
+  const out = A(0);
+  out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(level, t + 0.45);
+  out.gain.setValueAtTime(level, t + dur * 0.55); out.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  out.connect(master);
+  [[620, 0.8, 1], [1150, 1, 0.8], [2300, 1.2, 0.5], [3400, 1.5, 0.25]].forEach(([f, q, g]) => {
+    const band = A(g * 0.6), lfo = ctx.createOscillator(), depth = A(g * 0.35);
+    lfo.frequency.value = 0.7 + Math.random() * 2.5; link(lfo, depth); depth.connect(band.gain);
+    lfo.start(t); lfo.stop(t + dur + 0.1);
+    link(noise(t, t + dur + 0.1), F('bandpass', f, q), band, out);
+  });
+  for (let k = Math.round(level * dur * 28); k > 0; k--)
+    burst(t + 0.2 + Math.random() * Math.max(0.1, dur - 0.5), 'bandpass', 1600 + Math.random() * 1600, 1.5, 0.014, level * (0.15 + Math.random() * 0.25));
+  for (let k = Math.round(level * 3); k > 0; k--) { const f = 2100 + Math.random() * 900; tone(t + 0.3 + Math.random() * dur * 0.5, f, f * 1.25, 0.28, level * 0.06, 0.05); }
+}
+function groan(t) { const g = A(0), bp = F('bandpass', 700, 1);
+  bp.frequency.setValueAtTime(800, t); bp.frequency.exponentialRampToValueAtTime(380, t + 1.1);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.2); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
+  link(noise(t, t + 1.3), bp, g, master); }
+function murmur(start) {   // quiet stadium bed while a round is on
+  if (start && !bed) { bed = A(0); bed.gain.setTargetAtTime(0.07, ctx.currentTime, 0.4); link(noise(ctx.currentTime), F('bandpass', 520, 0.6), bed, master); }
+  else if (!start && bed) { bed.gain.setTargetAtTime(0, ctx.currentTime, 0.3); bed = null; }
+}
+
+/* ---------- Game ---------- */
+const G = { phase: 'idle', n: 0, hr: 0, long: 0, tc: 0, swung: false, contact: false, timer: 0, popTimer: 0, best: 0, sensors: false };
+try { G.best = +localStorage.getItem('swingDerbyBest') || 0; } catch (e) {}
+function show(call, feet, cls) { $('call').textContent = call; $('call').className = cls || ''; $('feet').textContent = feet || ''; }
+function board() {
+  $('pitchNo').textContent = G.n + '/' + PITCHES; $('hrs').textContent = G.hr; $('long').textContent = G.long + ' ft'; $('best').textContent = G.best;
+}
+function ball(ms) {
+  const b = $('ball');
+  b.style.transition = 'none'; b.style.opacity = ms ? 0.18 : 0; b.style.transform = 'scale(.08)';
+  if (ms) { void b.offsetWidth; b.style.transition = 'transform ' + ms + 'ms cubic-bezier(.5,0,1,.6),opacity ' + ms + 'ms linear'; b.style.opacity = 0.95; b.style.transform = 'scale(1)'; }
+}
+function start() {
+  G.n = G.hr = G.long = 0; board(); murmur(true);
+  $('btn').hidden = true; $('msg').textContent = 'Listen for the pitch.';
+  $('sub').textContent = G.sensors ? 'Swing as the whoosh arrives. Swing harder to hit it farther.' : 'No motion sensors here. Tap the circle to swing as the whoosh arrives.';
+  next();
+}
+function next() {
+  if (G.n >= PITCHES) return finish();
+  G.n++; G.phase = 'windup'; G.swung = G.contact = false; board(); ball(0);
+  show('Ready', 'Pitch ' + G.n);
+  const wait = 1300 + Math.random() * 1300, t = ctx.currentTime + wait / 1000;
+  tone(t - 0.7, 900, 880, 0.04, 0.35); tone(t - 0.35, 900, 880, 0.04, 0.35);     // two taps: the pitcher is set
+  G.timer = setTimeout(pitch, wait);
+}
+function pitch() {
+  const flight = FLIGHTS[Math.floor(Math.random() * FLIGHTS.length)];
+  G.phase = 'pitch'; G.tc = performance.now() + flight;
+  whoosh(ctx.currentTime, flight / 1000); ball(flight); show('', '');
+  G.popTimer = setTimeout(() => {          // nobody hit it: it lands in the mitt just after it crosses the plate
+    if (G.contact) return;
+    pop(ctx.currentTime); groan(ctx.currentTime + 0.1);
+    if (!G.swung) settle('Strike', 'No swing', 'bad', 2300);
+  }, flight + 90);
+}
+function swing(w, ts) {
+  const t = ctx.currentTime;
+  if (G.phase === 'windup') {              // swung before the ball left the hand
+    clearTimeout(G.timer); G.swung = true; swish(t); groan(t + 0.15);
+    return settle('Too early', 'Swung before the pitch', 'bad', 2300);
+  }
+  if (G.phase !== 'pitch' || G.swung) return;
+  G.swung = true;
+  const d = ts - G.tc, r = judge(d, w), when = (d < 0 ? Math.round(-d) + ' ms early' : Math.round(d) + ' ms late') + ' · ' + Math.round(w) + ' °/s';
+  if (r.kind === 'miss') { swish(t); return settle('Swing and a miss', when, 'bad', 2300); }      // the mitt pop still follows
+  G.contact = true; ball(0);
+  $('zone').classList.remove('hit'); void $('zone').offsetWidth; $('zone').classList.add('hit');
+  if (r.kind === 'foul') { tick(t); crowd(t + 0.1, 0.22, 1.2); return settle('Foul tip', when, '', 2300); }
+  crack(t, 0.5 + 0.5 * r.p);
+  if (r.feet > G.long) G.long = r.feet;
+  if (r.kind === 'hr') { G.hr++; crowd(t + 0.25, 1, 4.6); settle('Home run', r.feet + ' ft · ' + when, 'good', 4600); }
+  else if (r.kind === 'deep') { crowd(t + 0.25, 0.5, 2.4); settle('Deep fly ball', r.feet + ' ft · ' + when, '', 2800); }
+  else { crowd(t + 0.25, 0.3, 1.6); settle('Base hit', r.feet + ' ft · ' + when, '', 2400); }
+}
+function settle(call, detail, cls, pause) {
+  G.phase = 'result'; show(call, detail, cls); board();
+  clearTimeout(G.timer); G.timer = setTimeout(next, pause);
+}
+function finish() {
+  G.phase = 'idle'; murmur(false); ball(0);
+  if (G.hr > G.best) { G.best = G.hr; try { localStorage.setItem('swingDerbyBest', G.best); } catch (e) {} }
+  board(); show(G.hr + (G.hr === 1 ? ' home run' : ' home runs'), 'Longest ' + G.long + ' ft', G.hr ? 'good' : '');
+  if (G.hr >= 3) crowd(ctx.currentTime, 0.8, 3.5);
+  $('msg').textContent = 'Round over.'; $('sub').textContent = 'A home run is 350 ft or more. Timing within about 110 ms and a faster swing both add distance.';
+  $('btn').textContent = 'Play again'; $('btn').hidden = false;
+}
+
+/* ---------- Swing detection: the peak of rotation speed is the moment of contact ---------- */
+let wPrev = 0, tPrev = 0, wArmed = true, got = false;
+function onMotion(ev) {
+  const r = ev.rotationRate, a = ev.acceleration;
+  let w;
+  if (r && r.alpha != null) w = Math.hypot(r.alpha, r.beta, r.gamma);
+  else if (a && a.x != null) w = Math.hypot(a.x, a.y, a.z) * 45;     // no gyro: use acceleration as a stand-in
+  else return;
+  got = true;
+  const t = performance.now();
+  if (wArmed && wPrev > SWING_MIN && w < wPrev) { wArmed = false; if (on() && G.phase !== 'idle') swing(wPrev, tPrev); }
+  else if (!wArmed && w < 120) wArmed = true;
+  wPrev = w; tPrev = t;
+}
+$('zone').addEventListener('pointerdown', () => { if (on() && G.phase !== 'idle') swing(900, performance.now()); });
+$('btn').addEventListener('click', async () => {
+  // Both requests start inside the tap itself, which is what Safari requires.
+  let audio; try { audio = initAudio(); } catch (e) { audio = Promise.reject(e); }
+  let asked = Promise.resolve('none');
+  try { if (typeof DeviceMotionEvent !== 'undefined') asked = typeof DeviceMotionEvent.requestPermission === 'function' ? DeviceMotionEvent.requestPermission() : Promise.resolve('granted'); } catch (e) {}
+  try { await audio; } catch (e) { $('msg').textContent = 'Sound could not start.'; $('sub').textContent = 'Try again in Safari.'; return; }
+  let res = 'none'; try { res = await asked; } catch (e) {}
+  if (res === 'granted' && !G.sensors) { addEventListener('devicemotion', onMotion); G.sensors = true; }
+  start();
+  setTimeout(() => { if (G.sensors && !got && G.phase !== 'idle') $('sub').textContent = 'No motion data arrived. Tap the circle to swing as the whoosh arrives.'; }, 1500);
+});
+board();
+</script>
+</body>
+</html>
